@@ -12,6 +12,7 @@ export function parseThreadId(input) {
   return input.trim().match(threadInput)?.[1].toLowerCase() ?? null
 }
 const installed = new WeakSet()
+const localLimit = 3
 const createLinks = `CREATE TABLE chat_links (
   id TEXT PRIMARY KEY, appId TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
   threadId TEXT NOT NULL, title TEXT NOT NULL, cwd TEXT NOT NULL,
@@ -20,7 +21,7 @@ const createLinks = `CREATE TABLE chat_links (
   CHECK((location='local' AND machine='') OR (location='remote' AND machine<>'')),
   UNIQUE(appId,location,machine,threadId)
 )`
-const linkRows = `SELECT l.id,l.appId,l.threadId,l.title,l.cwd,l.location,l.machine,
+const linkRows = `SELECT l.id,l.appId,l.threadId,l.title,l.cwd,l.location,l.machine,l.lastActivity,
                        coalesce(s.url,'') AS stationUrl FROM chat_links l
                    LEFT JOIN chat_stations s ON l.location='remote' AND s.machine=l.machine`
 function transact(store, fn) {
@@ -50,6 +51,18 @@ function install(store) {
     store.db.exec(
       'CREATE TABLE IF NOT EXISTS chat_stations(machine TEXT PRIMARY KEY COLLATE NOCASE, url TEXT NOT NULL)',
     )
+    if (!columns.some((c) => c.name === 'managed'))
+      store.db.exec(
+        'ALTER TABLE chat_links ADD COLUMN managed INTEGER NOT NULL DEFAULT 0',
+      )
+    if (!columns.some((c) => c.name === 'lastActivity'))
+      store.db.exec(
+        'ALTER TABLE chat_links ADD COLUMN lastActivity INTEGER NOT NULL DEFAULT 0',
+      )
+    store.db.exec(`CREATE TABLE IF NOT EXISTS chat_local_exclusions(
+      appId TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+      threadId TEXT NOT NULL, PRIMARY KEY(appId,threadId)
+    )`)
   })
   installed.add(store.db)
 }
@@ -57,7 +70,9 @@ export function withChatLinks(store, snapshot) {
   install(store)
   return {
     ...snapshot,
-    chatLinks: store.all(linkRows + ' ORDER BY l.rowid DESC'),
+    chatLinks: store.all(
+      linkRows + ' ORDER BY l.lastActivity DESC,l.rowid DESC',
+    ),
   }
 }
 
@@ -88,30 +103,48 @@ function writeStation(store, machine, url) {
   )
 }
 function putLink(store, link) {
-  const { appId, threadId, title, cwd, location, machine } = link
+  const {
+    appId,
+    threadId,
+    title,
+    cwd,
+    location,
+    machine,
+    managed = 0,
+    lastActivity = 0,
+  } = link
   const key = [appId, location, machine, threadId]
   const existing = store.one(
-    'SELECT id,title,cwd FROM chat_links WHERE appId=? AND location=? AND machine=? AND threadId=?',
+    'SELECT id,title,cwd,managed,lastActivity FROM chat_links WHERE appId=? AND location=? AND machine=? AND threadId=?',
     ...key,
   )
   if (existing) {
-    if (existing.title === title && existing.cwd === cwd)
+    if (
+      existing.title === title &&
+      existing.cwd === cwd &&
+      existing.managed === managed &&
+      existing.lastActivity === lastActivity
+    )
       return { id: existing.id, status: 'unchanged' }
     store.exec(
-      'UPDATE chat_links SET title=?,cwd=? WHERE id=?',
+      'UPDATE chat_links SET title=?,cwd=?,managed=?,lastActivity=? WHERE id=?',
       title,
       cwd,
+      managed,
+      lastActivity,
       existing.id,
     )
     return { id: existing.id, status: 'updated' }
   }
   const id = randomUUID()
   store.exec(
-    'INSERT INTO chat_links(id,appId,location,machine,threadId,title,cwd) VALUES(?,?,?,?,?,?,?)',
+    'INSERT INTO chat_links(id,appId,location,machine,threadId,title,cwd,managed,lastActivity) VALUES(?,?,?,?,?,?,?,?,?)',
     id,
     ...key,
     title,
     cwd,
+    managed,
+    lastActivity,
   )
   return { id, status: 'added' }
 }
@@ -133,6 +166,8 @@ export function localChats({
   offset = 0,
   threadId,
   hints = [],
+  forSync = false,
+  includeArchived = false,
 } = {}) {
   const unavailable = { available: false, threads: [], total: 0 }
   let db
@@ -143,6 +178,7 @@ export function localChats({
     const filename = names.sort((a, b) => Number(b[1]) - Number(a[1]))[0]?.[0]
     if (!filename) return unavailable
     db = new DatabaseSync(path.join(home, filename), { readOnly: true })
+    db.exec('BEGIN')
     const columns = new Set(
       db
         .prepare('PRAGMA table_info(threads)')
@@ -164,7 +200,11 @@ export function localChats({
     if (columns.has('agent_role')) filters.push("coalesce(agent_role,'')=''")
     if (columns.has('attached_thread_parent_id'))
       filters.push('attached_thread_parent_id IS NULL')
-    if (columns.has('archived') && !threadId)
+    if (columns.has('thread_source'))
+      filters.push(
+        "coalesce(thread_source,'') NOT IN ('subagent','guardian_review')",
+      )
+    if (columns.has('archived') && !threadId && !forSync && !includeArchived)
       filters.push('coalesce(archived,0)=0')
     const params = []
     if (threadId) {
@@ -188,32 +228,63 @@ export function localChats({
       params.push(...hints)
     }
     const where = filters.join(' AND ')
-    const recency = ['updated_at_ms', 'updated_at', 'created_at']
-      .filter((k) => columns.has(k))
-      .map((k) => k + ' DESC')
+    const timestamps = [
+      'recency_at_ms',
+      'recency_at',
+      'updated_at_ms',
+      'updated_at',
+      'created_at_ms',
+      'created_at',
+    ]
+      .filter((key) => columns.has(key))
+      .map(
+        (key) => 'nullif(' + key + ',0)' + (key.endsWith('_ms') ? '' : '*1000'),
+      )
+    const activity = timestamps.length
+      ? 'coalesce(' + [...timestamps, '0'].join(',') + ')'
+      : '0'
+    let roots = null
+    if (
+      forSync &&
+      db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='projects'",
+        )
+        .get()
+    ) {
+      roots = db
+        .prepare(
+          `SELECT p.id,r.path FROM projects p LEFT JOIN project_roots r
+        ON r.project_id=p.id ORDER BY p.id,r.position`,
+        )
+        .all()
+    }
     const total = Number(
       db
         .prepare('SELECT count(*) AS n FROM threads WHERE ' + where)
         .get(...params).n,
     )
+    const projectId =
+      forSync && columns.has('project_id') ? 'project_id' : 'NULL'
     const rows = db
       .prepare(
-        'SELECT id AS threadId,' +
-          ex +
-          ' AS title,substr(cwd,1,2048) AS cwd FROM threads WHERE ' +
-          where +
-          ' ORDER BY ' +
-          [...recency, 'id DESC'].join(',') +
-          ' LIMIT ? OFFSET ?',
+        `SELECT id AS threadId, ${ex} AS title, substr(cwd,1,2048) AS cwd,
+          ${activity} AS lastActivity, ${projectId} AS projectId
+        FROM threads WHERE ${where}
+        ORDER BY lastActivity DESC,id DESC LIMIT ? OFFSET ?`,
       )
-      .all(...params, limit, offset)
+      .all(...params, forSync ? -1 : limit, offset)
     return {
       available: true,
       total,
+      ...(forSync ? { roots } : {}),
       threads: rows
         .filter((r) => parseThreadId(r.threadId))
         .map((r) => ({
-          ...r,
+          threadId: parseThreadId(r.threadId),
+          cwd: r.cwd ?? '',
+          ...(forSync || threadId ? { lastActivity: r.lastActivity } : {}),
+          ...(forSync ? { projectId: r.projectId } : {}),
           title:
             r.title
               .split(/\r?\n/)
@@ -226,6 +297,151 @@ export function localChats({
   } finally {
     db?.close()
   }
+}
+
+function folderKey(value) {
+  if (!value) return ''
+  let folder = value.normalize('NFC')
+  if (folder.startsWith('~/')) folder = path.join(homedir(), folder.slice(2))
+  if (/^(?:[a-z]:[\\/]|\\\\)/i.test(folder))
+    return path.win32
+      .normalize(folder)
+      .replaceAll('\\', '/')
+      .toLowerCase()
+      .replace(/\/$/, '')
+  if (!path.posix.isAbsolute(folder)) return ''
+  return path.posix.normalize(folder).replace(/\/$/, '') || '/'
+}
+
+// A null entry marks a directory claimed by more than one project.
+function addFolder(byFolder, folder, id) {
+  if (folder)
+    byFolder.set(
+      folder,
+      byFolder.has(folder) && byFolder.get(folder) !== id ? null : id,
+    )
+}
+function closestFolder(byFolder, cwd) {
+  let folder = folderKey(cwd)
+  while (folder) {
+    if (byFolder.has(folder)) return byFolder.get(folder)
+    const parent = path.posix.dirname(folder)
+    if (parent === folder || parent === '.') break
+    folder = parent
+  }
+  return null
+}
+function matchProjects(apps, roots) {
+  const byFolder = new Map()
+  for (const app of apps) addFolder(byFolder, folderKey(app.folder), app.id)
+  if (roots === null) return (thread) => closestFolder(byFolder, thread.cwd)
+
+  const primary = new Map()
+  const extra = new Map()
+  const rootByProject = new Map()
+  for (const { id, path: value } of roots) {
+    const folder = folderKey(value)
+    if (rootByProject.has(id)) addFolder(extra, folder, id)
+    else {
+      rootByProject.set(id, folder)
+      addFolder(primary, folder, id)
+    }
+  }
+  // A project's own root takes priority over another project's attached folder.
+  const projectFolders = new Map([...extra, ...primary])
+  return (thread) => {
+    const projectId =
+      thread.projectId || closestFolder(projectFolders, thread.cwd)
+    const root = rootByProject.get(projectId)
+    if (root && primary.get(root) === projectId) return byFolder.get(root)
+    return null
+  }
+}
+
+export function syncLocal(store, fail, appIds = null) {
+  const snapshot = localChats({ forSync: true })
+  if (!snapshot.available) throw fail(503, '无法读取本机 Codex 项目与会话索引')
+  install(store)
+  return transact(store, () => {
+    const apps = store.all(
+      "SELECT id,folder FROM apps WHERE demo=0 AND folder<>''",
+    )
+    const match = matchProjects(apps, snapshot.roots)
+    const current = new Set(
+      apps
+        .filter((app) => match({ cwd: app.folder }) === app.id)
+        .map((app) => app.id),
+    )
+    const activity = new Map(
+      snapshot.threads.map((t) => [t.threadId, t.lastActivity]),
+    )
+    // The old manager allowed more than three manual links. Apply the limit only
+    // during sync, using indexed activity, cached activity, then insertion order.
+    const localLinks =
+      store.all(`SELECT id,appId,threadId,managed,lastActivity FROM chat_links
+      WHERE location='local' ORDER BY rowid DESC`)
+    const lastActive = (link) =>
+      activity.get(link.threadId) || link.lastActivity
+    localLinks.sort((a, b) => lastActive(b) - lastActive(a))
+    const result = {
+      added: 0,
+      updated: 0,
+      unchanged: 0,
+      skipped: 0,
+      removed: 0,
+      total: snapshot.threads.length,
+    }
+    const manual = new Set()
+    const auto = new Map()
+    const occupied = new Map()
+    const key = (appId, threadId) => JSON.stringify([appId, threadId])
+    for (const link of localLinks) {
+      if (appIds && (!appIds.has(link.appId) || !current.has(link.appId))) continue
+      const pair = key(link.appId, link.threadId)
+      if (link.managed) auto.set(pair, link.id)
+      else {
+        const count = occupied.get(link.appId) || 0
+        if (!appIds && current.has(link.appId) && count >= localLimit) {
+          store.exec('DELETE FROM chat_links WHERE id=?', link.id)
+          result.removed++
+          continue
+        }
+        manual.add(pair)
+        occupied.set(link.appId, count + 1)
+      }
+    }
+    const excluded = new Set(
+      store
+        .all('SELECT appId,threadId FROM chat_local_exclusions')
+        .map((row) => key(row.appId, row.threadId)),
+    )
+    for (const thread of snapshot.threads) {
+      const appId = match(thread)
+      const pair = key(appId, thread.threadId)
+      const pinned = manual.has(pair)
+      const count = occupied.get(appId) || 0
+      if (!appId || (appIds && !appIds.has(appId)) ||
+        excluded.has(pair) || (!pinned && count >= localLimit)) {
+        result.skipped++
+        continue
+      }
+      const saved = putLink(store, {
+        ...thread,
+        appId,
+        location: 'local',
+        machine: '',
+        managed: pinned ? 0 : 1,
+      })
+      result[saved.status]++
+      if (!pinned) occupied.set(appId, count + 1)
+      auto.delete(pair)
+    }
+    for (const id of auto.values()) {
+      store.exec('DELETE FROM chat_links WHERE id=?', id)
+      result.removed++
+    }
+    return result
+  })
 }
 
 export async function handleChatRequest({
@@ -267,6 +483,7 @@ export async function handleChatRequest({
         limit,
         offset,
         hints,
+        includeArchived: params.get('includeArchived') === '1',
       }),
     )
     return true
@@ -276,6 +493,10 @@ export async function handleChatRequest({
     route === '/api/chat-links/import'
       ? await body(req, 2 * 1024 * 1024)
       : await body(req)
+  if (route === '/api/chat-links/sync-local') {
+    json(200, syncLocal(store, fail))
+    return true
+  }
   if (route === '/api/chat-stations') {
     const machine = textField(data.machine, '设备名', 120, true, fail)
     const url = stationUrl(data.url, fail)
@@ -338,14 +559,45 @@ export async function handleChatRequest({
       local?.cwd || textField(data.cwd ?? '', '工作目录', 2048, false, fail)
     const result = transact(store, () => {
       if (remoteUrl) writeStation(store, machine, remoteUrl)
-      return putLink(store, { appId, threadId, title, cwd, location, machine })
+      if (!remote) {
+        const localLinks = store.all(
+          "SELECT threadId FROM chat_links WHERE appId=? AND location='local'",
+          appId,
+        )
+        if (
+          localLinks.length >= localLimit &&
+          !localLinks.some((l) => l.threadId === threadId)
+        )
+          throw fail(409, '每个项目最多关联 3 个本机会话，请先移除一条关联')
+        store.exec(
+          'DELETE FROM chat_local_exclusions WHERE appId=? AND threadId=?',
+          appId,
+          threadId,
+        )
+      }
+      return putLink(store, {
+        appId,
+        threadId,
+        title,
+        cwd,
+        location,
+        machine,
+        lastActivity: local?.lastActivity || 0,
+      })
     })
     json(200, store.one(linkRows + ' WHERE l.id=?', result.id))
     return true
   }
   const match = route.match(/^\/api\/chat-links\/([a-f\d-]+)\/unlink$/i)
   if (!match) throw fail(404, '找不到该接口')
-  store.exec('DELETE FROM chat_links WHERE id=?', match[1])
+  transact(store, () => {
+    store.exec(
+      `INSERT OR IGNORE INTO chat_local_exclusions(appId,threadId)
+      SELECT appId,threadId FROM chat_links WHERE id=? AND location='local'`,
+      match[1],
+    )
+    store.exec('DELETE FROM chat_links WHERE id=?', match[1])
+  })
   json(200, { ok: true })
   return true
 }

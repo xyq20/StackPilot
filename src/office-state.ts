@@ -67,7 +67,7 @@ type SeatDetails = {
   feedback: Feedback[]
   releases: Release[]
   runs: Run[]
-  chats: ChatLink[]
+  chatsByApp: Map<string, ChatLink[]>
   activity: SeatActivity
 }
 const workspaceCache = new WeakMap<
@@ -167,7 +167,7 @@ export function getSeatDetails(seat: OfficeSeat, w: Workspace): SeatDetails {
       .sort(recentFirst)
       .slice(0, 3),
     runs: collect(ids, index.runs).sort(recentFirst).slice(0, 3),
-    chats: collect(seat.appIds, index.chats),
+    chatsByApp: index.chats,
   }
   const result = { ...data, activity: summarize(data, w.now) }
   index.seats.set(seat, result)

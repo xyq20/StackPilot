@@ -107,6 +107,7 @@ test(
       PORT: '0',
       STACKPILOT_DATA: path.join(directory, 'workspace'),
       STACKPILOT_DEMO: '1',
+      STACKPILOT_TOOLBOX_SYNC: '0',
       STACKPILOT_CODEX_HOME: home,
     })
     const helpers = []

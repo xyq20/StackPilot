@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto'
+import { fetchGithubRelease } from './github-release.mjs'
 
 const fail = (status, message) => Object.assign(new Error(message), { status })
 const referenceRepo = 'https://github.com/xyq20/ZSZ-Tools'
-const toolboxId = 'ZSZ-TOOLS'
+export const toolboxId = 'ZSZ-TOOLS'
+const toolboxDescription =
+  '团队共用的桌面应用，按使用人集中提供快麦报表、淘宝商品管理和生意参谋等工具。'
+const toolboxUsage =
+  '在版本发布中下载适合 Windows 或 macOS 的安装包。打开钊叔工具箱，在左侧选择使用人和对应工具。'
 // Names and users from the navigation at tag v0.4.24 (app/index.html).
 const modules = [
   [
@@ -10,51 +15,93 @@ const modules = [
     '销售月报',
     '丹姐',
     'chart',
-    '按月份汇总快麦店铺销售和退款，核对后导出 Excel。',
+    '汇总快麦 14 家店铺每月的销售额和退款额，导出 Excel 月报。',
+    '登录快麦 ERP，选择起止月份。查询后核对各店金额和合计，再导出月报。',
   ],
   [
     'PRICE',
     '批量导入价格',
     '三公',
     'tag',
-    '从表格中找出空白价格，按货号核对后备份并回填。',
+    '按货号从快麦通查询淘宝 SKU 价格，补齐 Excel 里的空白价格。',
+    '选择工作簿，查询空白价格并查看逐行核对明细。确认后工具先备份原表，再填入有效价格，保留已有值和公式。',
   ],
   [
     'STOCK',
     '自动库存填写',
     '三公',
     'boxes',
-    '根据二店商品和 SKU 编码回填库存，支持中断后继续。',
+    '将 Excel 库存按 SKU 同步到淘宝二店（中古Remake商店），核对后更新上下架状态。',
+    '选择库存表，按二店商品名和 SKU 商家编码匹配。工具会下架商品、写入并回读库存，有货商品核对成功后上架，全零商品留在仓库。完成后可查看报告。',
   ],
   [
     'MONTHLY',
     '分级总表',
     '双姐',
     'sheet',
-    '按月度节点预览实发数量与退货率，校验后备份更新。',
+    '从快麦查询实发数量、发货前退货率、发货后退货率和总退货率，更新分级总表。',
+    '选择分级总表和运行日期，按每月 1 日、15 日的统计规则生成预览。核对货号和数据后，备份并更新总表。',
   ],
   [
     'TAOBAO',
     '淘宝素材上传',
     '谭',
     'image',
-    '选择视频目录，核对商品和素材内容后确认发布。',
+    '将本地短视频与淘宝商品关联，生成文案和话题，核对后批量发布。',
+    '登录目标店铺，选择存放 MP4 的周次目录。上传后核对每条视频匹配的商品、文案和话题，再确认发布。',
   ],
   [
     'REMINDER',
     '淘宝商品提醒',
     '谭',
     'tickets',
-    '按配置时间巡检商品创建日期，并发送 7 天或 15 天节点提醒。',
+    '检查千牛商品创建日期，满 7 天和满 15 天时各发一次飞书提醒。',
+    '登录目标店铺，配置飞书提醒并预览商品清单。设置每日检查时间，启用定时巡检。',
   ],
   [
     'SYCM',
     '生意参谋数据抓取',
     '董卓',
     'scan',
-    '选择分级总表，刷新流量、主图和曲线数据，在输出副本中核对。',
+    '按分级总表里的商品抓取生意参谋流量、主图分析和趋势曲线，输出 Excel 副本。',
+    '登录生意参谋，选择分级总表和要刷新的数据。完成后打开结果文件夹查看总表副本与失败记录，中断时可继续上轮。',
   ],
 ]
+
+// The first reference catalog used each module's description as its instructions.
+const previousDescriptions = {
+  REPORT: '按月份汇总快麦店铺销售和退款，核对后导出 Excel。',
+  PRICE: '从表格中找出空白价格，按货号核对后备份并回填。',
+  STOCK: '根据二店商品和 SKU 编码回填库存，支持中断后继续。',
+  MONTHLY: '按月度节点预览实发数量与退货率，校验后备份更新。',
+  TAOBAO: '选择视频目录，核对商品和素材内容后确认发布。',
+  REMINDER: '按配置时间巡检商品创建日期，并发送 7 天或 15 天节点提醒。',
+  SYCM: '选择分级总表，刷新流量、主图和曲线数据，在输出副本中核对。',
+}
+
+function updateReferenceDescriptions(db) {
+  if (db.prepare("SELECT 1 FROM meta WHERE key='project-descriptions-2'").get())
+    return
+  const update = db.prepare(`UPDATE apps SET
+    description=CASE WHEN description=? THEN ? ELSE description END,
+    usage=CASE WHEN usage=? THEN ? ELSE usage END
+    WHERE id=? AND id IN (SELECT appId FROM projects WHERE source='reference')`)
+  update.run(
+    'Windows 与 macOS 共用的团队桌面工具箱。',
+    toolboxDescription,
+    '按使用人选择模块，从 GitHub Releases 获取当前系统对应的桌面安装包。',
+    toolboxUsage,
+    toolboxId,
+  )
+  for (const [key, , , , description, usage] of modules) {
+    const previous = previousDescriptions[key]
+    if (previous) update.run(previous, description, previous, usage, 'ZSZ-' + key)
+  }
+  db.prepare("INSERT INTO meta VALUES('project-descriptions-2',?)").run(
+    String(Date.now()),
+  )
+}
+
 export function installProjects(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS projects (
     appId TEXT PRIMARY KEY REFERENCES apps(id), form TEXT NOT NULL DEFAULT 'other',
@@ -75,11 +122,11 @@ export function installProjects(db) {
 }
 
 export function seedProjects(db, includeReference) {
-  if (
-    !includeReference ||
-    db.prepare("SELECT 1 FROM meta WHERE key='project-reference-1'").get()
-  )
+  if (db.prepare("SELECT 1 FROM meta WHERE key='project-reference-1'").get()) {
+    updateReferenceDescriptions(db)
     return
+  }
+  if (!includeReference) return
   const recorded = Date.now()
   const insert =
     db.prepare(`INSERT INTO apps(id,name,kind,description,owner,folder,url,icon,demo,tokenHash,created,lastSeen,reported,timeout,lifecycle,usage,mode)
@@ -90,11 +137,11 @@ export function seedProjects(db, includeReference) {
   insert.run(
     toolboxId,
     '钊叔工具箱',
-    'Windows 与 macOS 共用的团队桌面工具箱。',
+    toolboxDescription,
     '',
     'boxes',
     recorded,
-    '按使用人选择模块，从 GitHub Releases 获取当前系统对应的桌面安装包。',
+    toolboxUsage,
   )
   project.run(
     toolboxId,
@@ -104,9 +151,9 @@ export function seedProjects(db, includeReference) {
     referenceRepo + '/releases',
     'reference',
   )
-  for (const [key, name, owner, icon, usage] of modules) {
+  for (const [key, name, owner, icon, description, usage] of modules) {
     const id = 'ZSZ-' + key
-    insert.run(id, name, usage, owner, icon, recorded, usage)
+    insert.run(id, name, description, owner, icon, recorded, usage)
     project.run(id, 'module', toolboxId, '', '', 'reference')
   }
   db.prepare(
@@ -126,6 +173,9 @@ export function seedProjects(db, includeReference) {
   db.prepare("INSERT INTO meta VALUES('project-reference-1',?)").run(
     String(recorded),
   )
+  db.prepare("INSERT INTO meta VALUES('project-descriptions-2',?)").run(
+    String(recorded),
+  )
 }
 
 function readText(data, key, max = 2048) {
@@ -140,6 +190,17 @@ function link(value, remote = false) {
     return value
   if (remote && /^anydesk:(?:\/\/)?\d+$/i.test(value))
     return value.replace(/^anydesk:(?:\/\/)?/i, 'anydesk:')
+  if (remote && /^vnc:\/\/(?:[\w.-]+|\[[a-f\d:]+\])(?::\d{1,5})?\/?$/i.test(value)) {
+    let address
+    try {
+      address = new URL(value)
+    } catch {
+      throw fail(400, '请输入有效的 VNC 地址')
+    }
+    if (address.port && (Number(address.port) < 1 || Number(address.port) > 65535))
+      throw fail(400, 'VNC 端口无效')
+    return value
+  }
   let parsed
   try {
     parsed = new URL(value)
@@ -243,12 +304,12 @@ function releaseOwner(db, id) {
     )
     .get(id)
 }
-export async function syncGithub(db, id, fetchRelease = fetch) {
+const githubRepository = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)$/
+
+export async function syncGithub(db, id, fetchRelease = fetchGithubRelease) {
   const project = releaseOwner(db, id)
   if (!project) throw fail(404, '项目不存在')
-  const match = project.repo.match(
-    /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)$/,
-  )
+  const match = project.repo.match(githubRepository)
   if (!match) throw fail(400, '请先登记公开的 GitHub 仓库地址')
   let release
   try {
@@ -328,4 +389,29 @@ export async function syncGithub(db, id, fetchRelease = fetch) {
     version,
     appId: project.appId,
   }
+}
+
+const releaseCheckInterval = 6 * 60 * 60 * 1000
+const toolboxReleaseCheckedAt = 'toolbox-release-checked-at'
+
+export function createToolboxReleaseSync(db, { fetchRelease = fetchGithubRelease, now = Date.now } = {}) {
+  const lastCheck = db.prepare('SELECT value FROM meta WHERE key=?')
+  const claim = db.prepare(`INSERT INTO meta(key,value) VALUES(?,?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value
+    WHERE CAST(meta.value AS INTEGER)<=?`)
+  async function check() {
+    const project = releaseOwner(db, toolboxId)
+    if (!project || project.form !== 'toolbox' || !githubRepository.test(project.repo))
+      return false
+    const at = now()
+    // Save the attempt before going online so restarts and failures cannot cause extra checks.
+    if (!claim.run(toolboxReleaseCheckedAt, String(at), at - releaseCheckInterval).changes) return false
+    return (await syncGithub(db, toolboxId, fetchRelease)).updated
+  }
+  const nextDelay = () => {
+    const last = Number(lastCheck.get(toolboxReleaseCheckedAt)?.value)
+    const remaining = last + releaseCheckInterval - now()
+    return remaining > 0 ? remaining : releaseCheckInterval
+  }
+  return { check, nextDelay }
 }

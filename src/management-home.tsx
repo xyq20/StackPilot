@@ -2,10 +2,7 @@ import { useState } from 'react'
 import {
   ArrowRight,
   Armchair,
-  CalendarClock,
   ChevronRight,
-  CircleCheck,
-  Clock3,
   FolderSearch,
   ListTodo,
   Monitor,
@@ -13,13 +10,14 @@ import {
   TerminalSquare,
   X,
 } from 'lucide-react'
-import { stamp, type ProjectForm, type View, type Workspace } from './model'
+import { type ProjectForm, type View, type Workspace } from './model'
 import { Empty, ProgramIcon } from './visuals'
-import { formNames } from './project-info'
+import { formNames, isExampleProject } from './project-info'
 import type { CatalogDialog } from './catalog-dialogs'
 import type { Dialog } from './dialogs'
 import { HomeResume } from './home-resume'
 import { HomeFollowup } from './home-followup'
+import { OperationsBoard } from './operations-board'
 
 type HomeProps = {
   w: Workspace
@@ -27,35 +25,35 @@ type HomeProps = {
   go: (view: View, id?: string) => void
 }
 
-function SectionHeading({
-  title,
-  action,
-  onClick,
-}: {
-  title: string
-  action: string
-  onClick: () => void
-}) {
-  return (
-    <div className="mh-section-head">
-      <h2>{title}</h2>
-      <button className="mh-link" onClick={onClick}>
-        {action}
-        <ArrowRight size={13} />
-      </button>
-    </div>
-  )
-}
 function ToolFinder({ w, go, open }: HomeProps) {
   const [query, setQuery] = useState('')
   const [form, setForm] = useState<ProjectForm | ''>('')
+  const [showExamples, setShowExamples] = useState(false)
   const [limit, setLimit] = useState(5)
   const term = query.trim().toLocaleLowerCase()
   const byId = new Map(w.apps.map((app) => [app.id, app]))
-  const rows = w.apps
+  const active = w.apps.filter((app) => app.lifecycle === 'active')
+  const examples = active.filter((app) => isExampleProject(app, byId)).length
+  const visible = active.filter(
+    (app) => showExamples || !isExampleProject(app, byId),
+  )
+  const toolboxes = new Set(
+    visible
+      .filter((app) => app.project.form === 'toolbox')
+      .map((app) => app.id),
+  )
+  const moduleCounts = new Map<string, number>()
+  for (const app of visible) {
+    if (app.project.form === 'module') {
+      const id = app.project.parentId
+      moduleCounts.set(id, (moduleCounts.get(id) ?? 0) + 1)
+    }
+  }
+  const rows = visible
     .filter(
       (app) =>
-        app.lifecycle === 'active' && (!form || app.project.form === form),
+        (!form || app.project.form === form) &&
+        (term || form || !toolboxes.has(app.project.parentId)),
     )
     .map((app) => {
       const parent = byId.get(app.project.parentId)
@@ -69,6 +67,7 @@ function ToolFinder({ w, go, open }: HomeProps) {
         app.name,
         app.id,
         app.description,
+        app.usage,
         app.owner,
         parent?.name,
         app.project.machine,
@@ -77,7 +76,9 @@ function ToolFinder({ w, go, open }: HomeProps) {
         ...stations,
       ]
       const location =
-        parent?.name || app.project.machine || formNames[app.project.form]
+        app.project.form === 'toolbox'
+          ? `${moduleCounts.get(app.id) ?? 0} 个在用子工具`
+          : parent?.name || app.project.machine || formNames[app.project.form]
       const matched =
         term &&
         [...people, ...stations].find((s) =>
@@ -123,7 +124,7 @@ function ToolFinder({ w, go, open }: HomeProps) {
           <input
             type="text"
             aria-label="搜索部门工具"
-            placeholder="搜工具名、同事或电脑"
+            placeholder="搜工具、用途、同事或电脑"
             autoComplete="off"
             value={query}
             onChange={(e) => {
@@ -165,7 +166,11 @@ function ToolFinder({ w, go, open }: HomeProps) {
           <li key={app.id}>
             <button
               className="finder-result"
-              onClick={() => open({ type: 'asset', id: app.id })}
+              onClick={() =>
+                app.project.form === 'toolbox'
+                  ? go('apps', app.id)
+                  : open({ type: 'asset', id: app.id })
+              }
             >
               <ProgramIcon app={app} />
               <span>
@@ -173,6 +178,11 @@ function ToolFinder({ w, go, open }: HomeProps) {
                   {app.name}
                   {app.project.source === 'demo' && <small>示例</small>}
                 </strong>
+                {(app.description || app.usage) && (
+                  <span className="finder-purpose">
+                    {app.description || app.usage}
+                  </span>
+                )}
                 <span>{detail}</span>
               </span>
               <ChevronRight size={15} />
@@ -204,13 +214,26 @@ function ToolFinder({ w, go, open }: HomeProps) {
       )}
       <footer className="finder-foot">
         <span role="status">
-          {term || form ? '找到 ' : '在用工具 '}
+          {term || form ? '找到 ' : '项目入口 '}
           {rows.length} 个
         </span>
         {rows.length > limit && (
           <button onClick={() => setLimit(limit + 5)}>
             显示更多 <ChevronRight size={12} />
           </button>
+        )}
+        {examples > 0 && (
+          <label className="finder-examples">
+            <input
+              type="checkbox"
+              checked={showExamples}
+              onChange={(event) => {
+                setShowExamples(event.target.checked)
+                setLimit(5)
+              }}
+            />
+            包含示例（{examples}）
+          </label>
         )}
         <button onClick={() => go('office')}>
           <Armchair size={13} />
@@ -232,156 +255,38 @@ export function ManagementHome({
   open,
   go,
   legacy,
-}: HomeProps & { legacy: (dialog: NonNullable<Dialog>) => void }) {
-  const [task, setTask] = useState<(typeof homeTasks)[number]['id']>('resume')
+  notify,
+  live,
+}: HomeProps & { legacy: (dialog: NonNullable<Dialog>) => void; notify: (message: string) => void; live: boolean }) {
+  const [task, setTask] = useState<(typeof homeTasks)[number]['id'] | null>(
+    null,
+  )
   return (
-    <div className="work-home" data-task={task}>
-      <div className="home-task-switch" role="group" aria-label="选择首页任务">
+    <div className="work-home">
+      <OperationsBoard w={w} live={live} go={go} open={open} legacy={legacy} notify={notify} />
+      <div className="board-shortcuts" role="group" aria-label="首页快捷入口">
         {homeTasks.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
-            aria-pressed={id === task}
-            aria-controls={'home-' + id}
-            onClick={() => setTask(id)}
+            aria-expanded={id === task}
+            aria-controls="home-shortcut-content"
+            onClick={() => setTask(id === task ? null : id)}
           >
-            <Icon size={15} />
+            <Icon size={16} />
             {label}
+            <ChevronRight size={14} />
           </button>
         ))}
       </div>
-      <div id="home-resume">
-        <HomeResume w={w} go={go} />
-      </div>
-      <div className="home-worklist">
-        <div id="home-tools">
-          <ToolFinder w={w} go={go} open={open} />
-        </div>
-        <div id="home-issues">
+      <div id="home-shortcut-content" hidden={!task}>
+        {task === 'resume' && <HomeResume w={w} go={go} />}
+        {task === 'tools' && <ToolFinder w={w} go={go} open={open} />}
+        {task === 'issues' && (
           <HomeFollowup w={w} open={open} legacy={legacy} />
-        </div>
+        )}
       </div>
     </div>
   )
 }
 
-export function KeyTasks({
-  w,
-  go,
-  open,
-  legacy,
-}: {
-  w: Workspace
-  go: HomeProps['go']
-  open: HomeProps['open']
-  legacy: (d: NonNullable<Dialog>) => void
-}) {
-  const start = new Date(w.now)
-  start.setHours(0, 0, 0, 0)
-  const tasks = w.apps.filter(
-    (a) => a.mode === 'scheduled' && a.lifecycle === 'active',
-  )
-  const rows = tasks.map((a) => {
-    const runs = w.runs.filter((r) => r.appId === a.id)
-    return {
-      app: a,
-      latest: runs[0],
-      lastSuccess: runs.find((r) => r.status === 'success'),
-      today: runs.filter((r) => r.time >= start.getTime()),
-    }
-  })
-  return (
-    <section className="mh-panel mh-task-panel">
-      <SectionHeading
-        title="自动化执行结果"
-        action="全部运行记录"
-        onClick={() => go('runs')}
-      />
-      <div className="mh-task-summary">
-        <span>
-          <CalendarClock size={15} />
-          {tasks.length} 个定时程序
-        </span>
-        <span>
-          <CircleCheck size={15} />
-          {
-            rows.filter((r) => r.today.some((t) => t.status === 'success'))
-              .length
-          }{' '}
-          个今日有成功记录
-        </span>
-        <span>
-          <Clock3 size={15} />
-          {rows.filter((r) => !r.today.length).length} 个今日暂无记录
-        </span>
-      </div>
-      <div className="table-scroll">
-        <table className="program-table">
-          <thead>
-            <tr>
-              <th>定时任务</th>
-              <th>使用团队</th>
-              <th>最近执行</th>
-              <th>今日执行</th>
-              <th>上次成功时间</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ app, latest, lastSuccess, today }) => (
-              <tr key={app.id}>
-                <td>
-                  <button
-                    className="program-button"
-                    onClick={() => open({ type: 'asset', id: app.id })}
-                  >
-                    <div className="app-name">
-                      <ProgramIcon app={app} />
-                      <div>
-                        <strong>{app.name}</strong>
-                        <small>{app.id}</small>
-                      </div>
-                    </div>
-                  </button>
-                </td>
-                <td>{app.owner || '—'}</td>
-                <td>
-                  {latest ? (
-                    <button
-                      className={
-                        'status ' +
-                        (latest.status === 'success' ? 'healthy' : 'warning')
-                      }
-                      onClick={() => legacy({ type: 'run', id: latest.id })}
-                    >
-                      <i />
-                      {latest.status === 'success' ? '成功' : '失败'}
-                      <ChevronRight size={10} />
-                    </button>
-                  ) : (
-                    <span>尚无上报</span>
-                  )}
-                </td>
-                <td>{today.length} 次</td>
-                <td>{lastSuccess ? stamp(lastSuccess.time) : '暂无记录'}</td>
-                <td>
-                  <button
-                    className="mh-link"
-                    onClick={() => go('runs', app.id)}
-                  >
-                    运行记录 <ArrowRight size={12} />
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!rows.length && (
-        <Empty
-          title="还没有定时程序"
-          detail="将工具的运行方式设为定时任务，即可在这里跟踪上报结果。"
-        />
-      )}
-    </section>
-  )
-}
+export { OperationsBoard as KeyTasks } from './operations-board'

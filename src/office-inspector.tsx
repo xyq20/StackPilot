@@ -25,6 +25,7 @@ import {
   relative,
   stateName,
   type App,
+  type ChatLink,
   type OfficeSeat,
   type OfficeAction,
   type View,
@@ -68,7 +69,7 @@ function initial(seat: OfficeSeat): Draft {
   return {
     name: seat.name,
     character: seat.character,
-    selected: new Set(seat.appIds),
+    selected: new Set(seat.manualAppIds ?? seat.appIds),
     base: seat,
   }
 }
@@ -95,6 +96,7 @@ function Editor({
     () =>
       w.apps.filter(
         (a) =>
+          !a.toolboxManaged &&
           (!onlySelected || draft.selected.has(a.id)) &&
           (!query ||
             [a.name, a.id, a.owner, a.project.machine].some((v) =>
@@ -113,8 +115,8 @@ function Editor({
   }
   function merge() {
     // Apply this editor's delta on top of the current row, preserving independent changes.
-    const before = new Set(draft.base.appIds)
-    const merged = new Set(seat.appIds)
+    const before = new Set(draft.base.manualAppIds ?? draft.base.appIds)
+    const merged = new Set(seat.manualAppIds ?? seat.appIds)
     for (const id of before) if (!draft.selected.has(id)) merged.delete(id)
     for (const id of draft.selected) if (!before.has(id)) merged.add(id)
     const original = draft.base.character,
@@ -254,7 +256,7 @@ function Editor({
         disabled={saving}
       />
       <div className="oi-select-head">
-        <strong>绑定项目</strong>
+        <strong>手动绑定项目</strong>
         <button
           type="button"
           aria-pressed={onlySelected}
@@ -266,6 +268,7 @@ function Editor({
           {onlySelected ? '显示全部' : '只看已选'} · {draft.selected.size}
         </button>
       </div>
+      {seat.toolboxAppIds && <p className="oi-assignment-note">工具箱项目会按负责人自动分配。</p>}
       <label className="oi-search">
         <Search size={14} />
         <input
@@ -402,6 +405,58 @@ function Action({
     </button>
   )
 }
+function ProjectChat({
+  link,
+  app,
+  manage,
+}: {
+  link: ChatLink
+  app: App
+  manage: () => void
+}) {
+  const local = link.location === 'local'
+  const remote = matchRemoteControl(link, app)
+  const label = (
+    <span>
+      <strong>{link.title}</strong>
+      {!local && <small>{link.machine || '来源电脑'}</small>}
+    </span>
+  )
+  return (
+    <div className="oi-chat">
+      {local ? (
+        <a
+          href={threadUrl(link.threadId)}
+          title={link.title}
+          onClick={() => rememberChatUse(link, 'open')}
+        >
+          {label}
+          <ArrowUpRight size={13} />
+        </a>
+      ) : (
+        <>
+          <button onClick={manage} title={link.title}>
+            {label}
+            <ChevronRight size={13} />
+          </button>
+          {remote && (
+            <a
+              className="oi-remote"
+              href={remote}
+              onClick={() => rememberChatUse(link, 'remote')}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Monitor size={12} />
+              远控
+              <ExternalLink size={11} />
+            </a>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
 function BackToScene({ onClick }: { onClick: () => void }) {
   return (
     <button
@@ -429,8 +484,18 @@ function InspectorContent({
 }: Props) {
   const [editing, setEditing] = useState(false),
     [swapping, setSwapping] = useState(false)
-  const { apps, appById, activity, feedback, alerts, runs, releases, chats } =
-    getSeatDetails(seat, w)
+  const [expandedProject, setExpandedProject] = useState('')
+  const panelId = useId()
+  const {
+    apps,
+    appById,
+    activity,
+    feedback,
+    alerts,
+    runs,
+    releases,
+    chatsByApp,
+  } = getSeatDetails(seat, w)
   const name = (id: string) => appById.get(id)?.name || id
   if (editing)
     return (
@@ -498,164 +563,172 @@ function InspectorContent({
           setEditing(true)
         }}
       />
-      <div className={'oi-activity oi-' + activity.kind}>
-        <h3 className="oc-business-label">项目状态</h3>
-        <strong>
-          <i />
-          {activity.label}
-        </strong>
-        <p>{activity.detail}</p>
-      </div>
       {apps.length > 0 && (
-        <Section title="绑定项目" count={apps.length}>
-          <Limited
-            rows={apps}
-            render={(a: App) => (
-              <div className="oi-project" key={a.id}>
+        <Section title="负责项目" count={apps.length}>
+          {apps.map((app) => {
+            const links = chatsByApp.get(app.id) || []
+            const manage = () => go('chats', app.id)
+            const expanded = expandedProject === app.id
+            const detailId = panelId + '-' + app.id
+            return (
+              <article
+                className="oi-project"
+                key={app.id}
+                aria-label={app.name}
+              >
                 <button
                   className="oi-project-name"
-                  onClick={() => open({ type: 'asset', id: a.id })}
+                  aria-expanded={expanded}
+                  aria-controls={detailId}
+                  onClick={() => setExpandedProject(expanded ? '' : app.id)}
                 >
-                  <Folder size={13} />
-                  <span>{a.name}</span>
-                  {a.lifecycle === 'archived' && <small>归档</small>}
-                </button>
-                <button
-                  className="oi-text"
-                  onClick={() => go('chats', a.id)}
-                  aria-label={'查看 ' + a.name + ' 的开发会话'}
-                >
-                  <MessageSquare size={13} />
-                </button>
-              </div>
-            )}
-          />
-        </Section>
-      )}
-      {alerts.length > 0 && (
-        <Section title="未解决告警" count={alerts.length}>
-          <Limited
-            rows={alerts}
-            render={(a) => (
-              <Action
-                key={a.id}
-                icon={Bell}
-                tone={a.level === 'error' ? 'red' : 'amber'}
-                title={a.title}
-                meta={name(a.appId) + ' · ' + stateName[a.state]}
-                onClick={() => legacy({ type: 'incident', id: a.id })}
-              />
-            )}
-          />
-        </Section>
-      )}
-      {feedback.length > 0 && (
-        <Section title="待跟进反馈" count={feedback.length}>
-          <Limited
-            rows={feedback}
-            render={(f) => (
-              <Action
-                key={f.id}
-                icon={MessageSquare}
-                tone="amber"
-                title={f.title}
-                meta={name(f.appId) + ' · ' + stateName[f.state]}
-                onClick={() => open({ type: 'feedback-detail', id: f.id })}
-              />
-            )}
-          />
-        </Section>
-      )}
-      {releases.length > 0 && (
-        <Section title="最新版本">
-          <Limited
-            initialCount={1}
-            rows={releases}
-            render={(r) => (
-              <Action
-                key={r.id}
-                icon={Tag}
-                title={name(r.appId) + ' · ' + r.version}
-                meta={
-                  (r.github ? 'GitHub 正式版' : '本地版本记录') +
-                  ' · ' +
-                  relative(r.time, w.now)
-                }
-                onClick={() => open({ type: 'release-detail', id: r.id })}
-              />
-            )}
-          />
-        </Section>
-      )}
-      {runs.length > 0 && (
-        <Section title="最近任务">
-          {runs.map((r) => (
-            <Action
-              key={r.id}
-              icon={r.status === 'failed' ? AlertCircle : Activity}
-              tone={r.status === 'failed' ? 'red' : 'green'}
-              title={r.title}
-              meta={
-                name(r.appId) +
-                ' · ' +
-                (r.status === 'failed' ? '失败' : '成功') +
-                ' · ' +
-                relative(r.time, w.now)
-              }
-              onClick={() => legacy({ type: 'run', id: r.id })}
-            />
-          ))}
-        </Section>
-      )}
-      {chats.length > 0 && (
-        <Section title="开发会话" count={chats.length}>
-          <Limited
-            rows={chats}
-            render={(link) => {
-              const local = link.location === 'local',
-                remote = matchRemoteControl(link, appById.get(link.appId))
-              const primary = (
-                <span>
-                  <strong>{link.title}</strong>
-                  <small>
-                    {name(link.appId)} ·{' '}
-                    {local ? '本机' : link.machine || '来源电脑'}
+                  <Folder size={15} />
+                  <span>
+                    {app.name}
+                    {seat.toolboxAppIds?.includes(app.id) && <small className="oi-toolbox-source">工具箱同步</small>}
+                  </span>
+                  {app.lifecycle === 'archived' && <small>归档</small>}
+                  <small className="oi-chat-count">
+                    {links.length} 条会话
                   </small>
-                </span>
-              )
-              return (
-                <div className="oi-chat" key={link.id}>
-                  {local ? (
-                    <a href={threadUrl(link.threadId)} onClick={()=>rememberChatUse(link,'open')}>
-                      {primary}
-                      <ArrowUpRight size={13} />
-                    </a>
-                  ) : (
+                  <ChevronRight size={14} className="oi-chevron" />
+                </button>
+                <div
+                  id={detailId}
+                  hidden={!expanded}
+                  className="oi-project-body"
+                >
+                  {expanded && (
                     <>
-                      <button onClick={() => go('chats', link.appId)}>
-                        {primary}
-                        <ChevronRight size={13} />
-                      </button>
-                      {remote && (
-                        <a
-                          className="oi-remote"
-                          href={remote}
-                          onClick={()=>rememberChatUse(link,'remote')}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <Monitor size={12} />
-                          远控
-                          <ExternalLink size={11} />
-                        </a>
+                      {(app.description || app.usage) && (
+                        <p>{app.description || app.usage}</p>
                       )}
+                      <Limited
+                        rows={links}
+                        render={(link) => (
+                          <ProjectChat
+                            key={link.id}
+                            link={link}
+                            app={app}
+                            manage={manage}
+                          />
+                        )}
+                      />
+                      <div className="oi-project-links">
+                        <button
+                          className="oi-text"
+                          onClick={() => open({ type: 'asset', id: app.id })}
+                        >
+                          查看档案
+                        </button>
+                        <button
+                          className="oi-text"
+                          onClick={manage}
+                          aria-label={'管理 ' + app.name + ' 的开发会话'}
+                        >
+                          {links.length ? '管理会话' : '关联会话'}
+                        </button>
+                      </div>
                     </>
                   )}
                 </div>
-              )
-            }}
-          />
+              </article>
+            )
+          })}
         </Section>
+      )}
+      {apps.length === 0 && seat.name && (
+        <button
+          className="oi-text oi-bind-empty"
+          onClick={() => setEditing(true)}
+        >
+          <Folder size={14} /> 绑定负责项目
+        </button>
+      )}
+      {apps.length > 0 && (
+        <details className={'oi-activity oi-' + activity.kind}>
+          <summary>
+            <strong>项目动态</strong>
+            <span>{activity.label}</span>
+            <ChevronDown size={13} />
+          </summary>
+          <p>{activity.detail}</p>
+          {alerts.length > 0 && (
+            <Section title="未解决告警" count={alerts.length}>
+              <Limited
+                rows={alerts}
+                render={(a) => (
+                  <Action
+                    key={a.id}
+                    icon={Bell}
+                    tone={a.level === 'error' ? 'red' : 'amber'}
+                    title={a.title}
+                    meta={name(a.appId) + ' · ' + stateName[a.state]}
+                    onClick={() => legacy({ type: 'incident', id: a.id })}
+                  />
+                )}
+              />
+            </Section>
+          )}
+          {feedback.length > 0 && (
+            <Section title="待跟进反馈" count={feedback.length}>
+              <Limited
+                rows={feedback}
+                render={(f) => (
+                  <Action
+                    key={f.id}
+                    icon={MessageSquare}
+                    tone="amber"
+                    title={f.title}
+                    meta={name(f.appId) + ' · ' + stateName[f.state]}
+                    onClick={() => open({ type: 'feedback-detail', id: f.id })}
+                  />
+                )}
+              />
+            </Section>
+          )}
+          {releases.length > 0 && (
+            <Section title="最新版本">
+              <Limited
+                initialCount={1}
+                rows={releases}
+                render={(r) => (
+                  <Action
+                    key={r.id}
+                    icon={Tag}
+                    title={name(r.appId) + ' · ' + r.version}
+                    meta={
+                      (r.github ? 'GitHub 正式版' : '本地版本记录') +
+                      ' · ' +
+                      relative(r.time, w.now)
+                    }
+                    onClick={() => open({ type: 'release-detail', id: r.id })}
+                  />
+                )}
+              />
+            </Section>
+          )}
+          {runs.length > 0 && (
+            <Section title="最近任务">
+              {runs.map((r) => (
+                <Action
+                  key={r.id}
+                  icon={r.status === 'failed' ? AlertCircle : Activity}
+                  tone={r.status === 'failed' ? 'red' : 'green'}
+                  title={r.title}
+                  meta={
+                    name(r.appId) +
+                    ' · ' +
+                    (r.status === 'failed' ? '失败' : '成功') +
+                    ' · ' +
+                    relative(r.time, w.now)
+                  }
+                  onClick={() => legacy({ type: 'run', id: r.id })}
+                />
+              ))}
+            </Section>
+          )}
+        </details>
       )}
     </aside>
   )

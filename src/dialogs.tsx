@@ -238,7 +238,7 @@ function AppForm({
                   <input
                     name="remoteUrl"
                     maxLength={2048}
-                    placeholder="远控网址或客户端链接"
+                    placeholder="例如 vnc://192.168.0.38"
                   />
                 </label>
                 <label>
@@ -832,7 +832,13 @@ function Body({
           <Meta
             items={[
               ['执行结果', run.status === 'success' ? '成功' : '失败'],
-              ['上报时间', stamp(run.time)],
+              ['完成时间', stamp(run.time)],
+              ...(run.receivedAt != null
+                ? [['上报时间', stamp(run.receivedAt)] as [string, string]]
+                : []),
+              ...(run.deviceName
+                ? [['运行电脑', run.deviceName] as [string, string]]
+                : []),
               [
                 '执行耗时',
                 (run.duration / 1000).toLocaleString('zh-CN', {

@@ -18,6 +18,7 @@ export type Project = {
   source: 'reference' | 'demo' | 'manual'
 }
 export type ChatLink = {
+  lastActivity?: number
   location: 'local' | 'remote'
   machine: string
   stationUrl: string
@@ -40,12 +41,25 @@ export type App = {
   folder: string
   url: string
   icon: string
+  installedVersion?: string | null
+  toolboxManaged?: boolean
   demo: number
   lastSeen: number | null
   created: number
   timeout: number
   health: Health
 }
+export function groupByOwner(apps: App[]) {
+  const groups = new Map<string, App[]>()
+  for (const app of apps) {
+    const owner = app.owner.trim() || '未指定使用人'
+    const group = groups.get(owner)
+    if (group) group.push(app)
+    else groups.set(owner, [app])
+  }
+  return [...groups.entries()]
+}
+
 export type Run = {
   id: string
   appId: string
@@ -54,6 +68,8 @@ export type Run = {
   time: number
   duration: number
   message: string
+  receivedAt?: number | null
+  deviceName?: string
 }
 export type Incident = {
   id: string
@@ -85,12 +101,7 @@ export type Feedback = {
   time: number
 }
 export type OfficeAction =
-  | 'work'
-  | 'drink'
-  | 'restroom'
-  | 'slack'
-  | 'stretch'
-  | 'chat'
+  'work' | 'drink' | 'restroom' | 'slack' | 'stretch' | 'chat'
 export type OfficeCharacter = {
   id: string
   gender: 'male' | 'female' | 'unset'
@@ -110,10 +121,81 @@ export type OfficeSeat = {
   id: string
   name: string
   appIds: string[]
+  manualAppIds?: string[]
+  toolboxAppIds?: string[]
   example: boolean
   revision: number
 }
+export type DailyTask = {
+  id: string
+  appId: string
+  title: string
+  status:
+    | 'success'
+    | 'failed'
+    | 'partial'
+    | 'waiting'
+    | 'running'
+    | 'upcoming'
+    | 'missing'
+    | 'unknown'
+    | 'disabled'
+  schedule: string
+  latestAt: number | null
+  recoveredAt?: number
+  detail: string
+  source: string
+  logs?: { id: string; at: number; message: string; detail: string; failed: boolean }[]
+  runId?: string
+}
+export type DeviceTask = { key: string; title: string; dueTime: string }
+export type DeviceLink = {
+  appId: string
+  tasks: DeviceTask[]
+  log?: { receivedAt: number; modifiedAt: number | null; error: string } | null
+}
+export type Device = {
+  id: string
+  name: string
+  platform: string
+  lastSeen: number | null
+  revoked: boolean
+  version: string
+  links: DeviceLink[]
+}
+
+type ServiceStatus = {
+  appId: string
+  status: 'online' | 'unreachable' | 'unknown'
+  detail: string
+  url?: string
+}
+
+export type ProjectOperations = {
+  appId: string
+  name: string
+  tasks: DailyTask[]
+  logSources: {
+    deviceId: string
+    name: string
+    online: boolean
+    log: DeviceLink['log']
+  }[]
+  services: ServiceStatus[]
+  heartbeat: { status: Health; at: number } | null
+  latestRun: Pick<Run, 'id' | 'title' | 'time' | 'status' | 'deviceName'> | null
+  runCount: number
+  alertCount: number
+  attention: 'error' | 'warning' | null
+  latestAt: number | null
+}
+
 export type Workspace = {
+  devices?: Device[]
+  receiverRunning?: boolean
+  serviceStatus?: ServiceStatus[]
+  projectOperations?: ProjectOperations[]
+  dailyTasks: DailyTask[]
   officeSeats: OfficeSeat[]
   chatLinks: ChatLink[]
   releases: Release[]

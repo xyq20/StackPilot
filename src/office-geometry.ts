@@ -34,9 +34,9 @@ row('B', 1, [248, 439, 632], 435, 509, 492, 'south')
 row('B', 4, [247, 440, 632], 693, 622, 548, 'north')
 row('C', 1, [250, 433, 626, 811], 853, 938, 901, 'south')
 ;[0, 1, 2].forEach((i) => {
-  const screenY = [211, 386, 555][i],
-    deskY = [307, 480, 652][i],
-    bottom = [275, 445, 616][i]
+  const screenY = [128, 301, 460][i],
+    deskY = [223, 395, 558][i],
+    bottom = [190, 359, 521][i]
   positions['D' + (i * 2 + 1)] = {
     chair: [947, bottom],
     stand: [947, bottom + 50],

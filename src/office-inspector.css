@@ -23,7 +23,7 @@
   cursor: default;
   opacity: 0.5;
 }
-.office-inspector :is(input, button, a):focus-visible {
+.office-inspector :is(input, button, a, summary):focus-visible {
   outline: 2px solid #a296d2;
   outline-offset: 2px;
 }
@@ -36,7 +36,6 @@
 .oi-chat > a,
 .oi-chat > button,
 .oi-chat,
-.oi-project,
 .oi-project-name,
 .oi-primary,
 .oi-more {
@@ -45,8 +44,7 @@
 }
 .oi-heading,
 .oi-form-top,
-.oi-select-head,
-.oi-project {
+.oi-select-head {
   justify-content: space-between;
   gap: 8px;
 }
@@ -106,20 +104,22 @@
   border-radius: 7px;
   padding: 9px 11px;
 }
-.oi-activity strong {
+.oi-activity summary {
   display: flex;
   align-items: center;
   gap: 6px;
   color: var(--oi-tone);
+  cursor: pointer;
   font-size: 12px;
-  font-weight: 650;
 }
-.oi-activity i {
-  width: 7px;
-  height: 7px;
-  box-sizing: border-box;
-  border-radius: 100%;
-  background: var(--oi-tone);
+.oi-activity summary::-webkit-details-marker {
+  display: none;
+}
+.oi-activity summary span {
+  margin-left: auto;
+}
+.oi-activity[open] > summary svg {
+  transform: rotate(180deg);
 }
 .oi-activity p {
   font-size: 11px;
@@ -172,14 +172,58 @@
   color: #77738d;
 }
 .oi-project {
-  padding: 6px 0;
+  margin: 5px 0;
+  border: 1px solid var(--oi-stroke);
+  border-radius: 8px;
+  min-width: 0;
+}
+.oi-project p {
+  color: #5d6072;
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 4px 0 9px;
+  overflow-wrap: anywhere;
+}
+.oi-project-body {
+  padding: 8px 11px 10px;
+  border-top: 1px solid var(--oi-stroke);
+}
+.oi-project-links {
+  display: flex;
+  gap: 16px;
+  margin-top: 6px;
+}
+.oi-project-name .oi-chat-count {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.oi-project-name[aria-expanded='true'] .oi-chevron {
+  transform: rotate(90deg);
+}
+.office-inspector .oi-bind-empty {
+  padding: 8px 0;
+}
+.oc-actions-disclosure summary {
+  cursor: pointer;
+}
+.oc-living > span {
+  margin-left: auto;
+}
+.oc-actions-disclosure[open] summary > svg {
+  transform: rotate(180deg);
+}
+.oi-section + .oi-activity {
+  margin-top: 12px;
 }
 .office-inspector .oi-project-name {
   border: 0;
   background: none;
-  padding: 2px 0;
+  width: 100%;
+  padding: 10px 11px;
+  min-height: 42px;
   color: #43445c;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 580;
   min-width: 0;
   text-align: left;
@@ -205,6 +249,15 @@
 .oi-project-name small {
   font-size: 9px;
   color: #77768a;
+}
+.oi-project-name .oi-toolbox-source {
+  margin-left: 6px;
+  color: var(--oi-muted);
+}
+.oi-assignment-note {
+  margin: 0 0 6px;
+  color: var(--oi-muted);
+  font-size: 11px;
 }
 .office-inspector .oi-action {
   width: 100%;

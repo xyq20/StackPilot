@@ -9,14 +9,11 @@ import {
   ChevronRight,
   CircleDot,
   Flag,
-  Globe2,
   ListFilter,
   MessageSquare,
-  Monitor,
   PackageOpen,
   Search,
   Tag,
-  Timer,
   X,
 } from 'lucide-react'
 import type { CatalogDialog } from './catalog-dialogs'
@@ -32,19 +29,19 @@ import {
   type View,
 } from './model'
 import { ProgramIcon } from './visuals'
-import { formNames, releaseOwner, sourceLabels } from './project-info'
+import { formNames, isExampleProject, sourceLabels } from './project-info'
+import { groupProjects, ProjectDirectory } from './project-directory'
 import './catalog-pages.css'
 
 type Page = 'apps' | 'releases' | 'feedback'
 type Props = {
   view: Page
+  toolboxId?: string
   w: Workspace
   open: (d: CatalogDialog) => void
   go: (view: View, id?: string) => void
   register: () => void
 }
-const modeIcons = { desktop: Monitor, web: Globe2, scheduled: Timer }
-const sourceRank = { manual: 0, reference: 1, demo: 2 }
 const pageSize = 10
 const date = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric',
@@ -54,15 +51,6 @@ const date = new Intl.DateTimeFormat('zh-CN', {
 function search(term: string, ...fields: string[]) {
   const q = term.trim().toLowerCase()
   return !q || fields.some((field) => field.toLowerCase().includes(q))
-}
-function Mode({ app }: { app: App }) {
-  const Icon = modeIcons[app.mode]
-  return (
-    <span className="cat-mode">
-      <Icon size={14} />
-      {modeName[app.mode]}
-    </span>
-  )
 }
 function Tool({
   app,
@@ -140,15 +128,17 @@ function Select({
 }
 function Tabs({
   options,
+  label,
   selected,
   change,
 }: {
+  label: string
   options: { value: string; text: string; count: number }[]
   selected: string
   change: (s: string) => void
 }) {
   return (
-    <div className="cat-tabs" role="group" aria-label="按状态筛选">
+    <div className="cat-tabs" role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -206,103 +196,6 @@ function Pages({
   )
 }
 
-function AssetRow({
-  app,
-  latest,
-  parent,
-  chats,
-  go,
-  open,
-}: {
-  app: App
-  parent?: App
-  chats: ChatLink[]
-  go: Props['go']
-  latest?: Release
-  open: Props['open']
-}) {
-  const machines = [
-    ...new Set(
-      chats.map((l) =>
-        l.location === 'local' ? '本机' : l.machine || '来源电脑',
-      ),
-    ),
-  ].join('、')
-  return (
-    <tr>
-      <td>
-        <Tool
-          app={app}
-          open={open}
-          display={app.project.machine || app.description || kindName[app.kind]}
-        />
-      </td>
-      <td>
-        <span className={'cat-form cat-form-' + app.project.form}>
-          {formNames[app.project.form]}
-        </span>
-        {parent && (
-          <button
-            className="cat-parent"
-            onClick={() => open({ type: 'asset', id: parent.id })}
-          >
-            {parent.name}
-            <ChevronRight size={10} />
-          </button>
-        )}
-      </td>
-      <td>{app.owner || '未登记'}</td>
-      <td>
-        <Mode app={app} />
-      </td>
-      <td>
-        {latest ? (
-          <button
-            className="cat-version"
-            onClick={() => open({ type: 'release-detail', id: latest.id })}
-          >
-            <Tag size={11} />
-            {latest.version}
-            {parent && <small>随工具箱</small>}
-          </button>
-        ) : (
-          <span className="cat-muted">暂无版本</span>
-        )}
-      </td>
-      <td>
-        <button
-          className="cat-chat-target"
-          type="button"
-          onClick={() => go('chats', app.id)}
-          aria-label={'管理 ' + app.name + ' 的开发会话'}
-        >
-          <MessageSquare size={13} />
-          {chats.length ? chats.length + ' 个会话' : '关联会话'}
-        </button>
-        {machines && (
-          <small className="cat-machines" title={machines}>
-            {machines}
-          </small>
-        )}
-      </td>
-      <td>
-        <span className={'cat-pill cat-' + app.lifecycle}>
-          <i />
-          {app.lifecycle === 'active' ? '在用' : '已归档'}
-        </span>
-      </td>
-      <td>
-        <button
-          className="cat-link"
-          onClick={() => open({ type: 'asset', id: app.id })}
-        >
-          查看
-          <ChevronRight size={13} />
-        </button>
-      </td>
-    </tr>
-  )
-}
 function ReleaseRow({
   release,
   app,
@@ -416,7 +309,7 @@ function FeedbackRow({
   )
 }
 
-function PageBody({ w, view, open, register, go }: Props) {
+function PageBody({ w, view, open, register, go, toolboxId }: Props) {
   const [term, setTerm] = useState('')
   const [scope, setScope] = useState('')
   const [kind, setKind] = useState('')
@@ -424,10 +317,20 @@ function PageBody({ w, view, open, register, go }: Props) {
   const [mode, setMode] = useState('')
   const [appId, setAppId] = useState('')
   const [form, setForm] = useState(''),
-    [parentId, setParentId] = useState(''),
     [source, setSource] = useState('')
   const [requestedPage, setPage] = useState(1)
+  const [moreFilters, setMoreFilters] = useState(false)
   const apps = useMemo(() => new Map(w.apps.map((a) => [a.id, a])), [w.apps])
+  const parentId =
+    toolboxId && apps.get(toolboxId)?.project.form === 'toolbox'
+      ? toolboxId
+      : ''
+  const [directoryTab, setDirectoryTab] = useState<string | null>(null)
+  const selectedTab = parentId
+    ? apps.get(parentId)?.project.source === 'demo'
+      ? 'demo'
+      : 'work'
+    : (directoryTab ?? 'work')
   const linksByApp = useMemo(() => {
     const grouped = new Map<string, ChatLink[]>()
     for (const link of w.chatLinks) {
@@ -437,13 +340,6 @@ function PageBody({ w, view, open, register, go }: Props) {
     }
     return grouped
   }, [w.chatLinks])
-  const teams = useMemo(
-    () =>
-      [...new Set(w.apps.map((a) => a.owner).filter(Boolean))].sort((a, b) =>
-        a.localeCompare(b, 'zh-CN'),
-      ),
-    [w.apps],
-  )
   const releases = useMemo(
     () =>
       w.releases
@@ -464,43 +360,42 @@ function PageBody({ w, view, open, register, go }: Props) {
   )
   const isApps = view === 'apps'
   const isReleases = view === 'releases'
-  const assets = w.apps
-    .filter(
-      (a) =>
-        (!kind || a.kind === kind) &&
-        (!owner || a.owner === owner) &&
-        (!mode || a.mode === mode) &&
-        (!form || form === a.project.form) &&
-        (!source || source === a.project.source) &&
-        (!parentId || a.id === parentId || a.project.parentId === parentId) &&
-        search(
-          term,
-          a.name,
-          a.id,
-          a.description,
-          a.owner,
-          a.usage,
-          a.project.machine,
-          ...(linksByApp.get(a.id) || []).map((l) => l.machine),
-          a.project.repo,
-          apps.get(a.project.parentId)?.name || '',
-        ),
-    )
-    .sort((a, b) => {
-      const groupA = apps.get(releaseOwner(a)) || a,
-        groupB = apps.get(releaseOwner(b)) || b
-      const rank =
-        sourceRank[groupA.project.source] - sourceRank[groupB.project.source]
-      if (rank) return rank
-      if (groupA.id !== groupB.id)
-        return (
-          groupA.created - groupB.created || groupA.id.localeCompare(groupB.id)
-        )
-      return (
-        Number(a.project.form === 'module') -
-        Number(b.project.form === 'module')
-      )
-    })
+  const installed = isReleases
+    ? w.apps.filter((app) => app.installedVersion && (!appId || appId === app.id))
+    : []
+  const exampleCount = w.apps.filter((app) =>
+    isExampleProject(app, apps),
+  ).length
+  const catalog = w.apps.filter(
+    (app) => isExampleProject(app, apps) === (selectedTab === 'demo'),
+  )
+  const toolboxes = catalog.filter((app) => app.project.form === 'toolbox')
+  const teams = [
+    ...new Set(catalog.map((app) => app.owner).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+  const assets = catalog.filter(
+    (a) =>
+      (!scope || scope === a.lifecycle) &&
+      (!kind || a.kind === kind) &&
+      (!owner || a.owner === owner) &&
+      (!mode || a.mode === mode) &&
+      (!form || form === a.project.form) &&
+      (!source || source === a.project.source) &&
+      (!parentId || a.id === parentId || a.project.parentId === parentId) &&
+      search(
+        term,
+        a.name,
+        a.id,
+        a.description,
+        a.owner,
+        a.usage,
+        a.project.machine,
+        ...(linksByApp.get(a.id) || []).map((l) => l.machine),
+        a.project.repo,
+        apps.get(a.project.parentId)?.name || '',
+      ),
+  )
+  const groups = isApps ? groupProjects(assets, apps) : []
   const versions = releases.filter(
     (r) =>
       (!appId || r.appId === appId) &&
@@ -521,17 +416,12 @@ function PageBody({ w, view, open, register, go }: Props) {
   )
   const options = isApps
     ? [
-        { value: '', text: '全部工具', count: assets.length },
         {
-          value: 'active',
-          text: '在用',
-          count: assets.filter((a) => a.lifecycle === 'active').length,
+          value: 'work',
+          text: '工作项目',
+          count: w.apps.length - exampleCount,
         },
-        {
-          value: 'archived',
-          text: '已归档',
-          count: assets.filter((a) => a.lifecycle === 'archived').length,
-        },
+        { value: 'demo', text: '示例项目', count: exampleCount },
       ]
     : isReleases
       ? [
@@ -551,15 +441,11 @@ function PageBody({ w, view, open, register, go }: Props) {
             count: items.filter((f) => f.state === s).length,
           })),
         ]
-  const filtered = isApps
-    ? assets.filter((a) => !scope || scope === a.lifecycle)
-    : isReleases
-      ? versions.filter((r) => !scope || latest.get(r.appId)?.id === r.id)
-      : items.filter((f) => !scope || scope === f.state)
-  const page = Math.min(
-    requestedPage,
-    Math.max(1, Math.ceil(filtered.length / pageSize)),
-  )
+  const filtered = isReleases
+    ? versions.filter((r) => !scope || latest.get(r.appId)?.id === r.id)
+    : items.filter((f) => !scope || scope === f.state)
+  const total = isApps ? groups.length : filtered.length
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)))
   const rows = filtered.slice((page - 1) * pageSize, page * pageSize)
   const change = (update: (s: string) => void) => (s: string) => {
     update(s)
@@ -584,47 +470,44 @@ function PageBody({ w, view, open, register, go }: Props) {
     setKind('')
     setAppId('')
     setForm('')
-    setParentId('')
+    if (parentId) go('apps')
     setSource('')
     setPage(1)
   }
-  const headers = isApps
-    ? [
-        '工具名称',
-        '项目归属',
-        '使用团队',
-        '运行方式',
-        '最新版本',
-        '开发会话',
-        '状态',
+  const headers = isReleases
+    ? ['所属项目', '版本号', '来源', '更新说明', '版本状态', '记录时间', '操作']
+    : [
+        '反馈事项',
+        '所属工具',
+        '关联版本',
+        '反馈人',
+        '处理状态',
+        '反馈时间',
         '操作',
       ]
-    : isReleases
-      ? [
-          '所属项目',
-          '版本号',
-          '来源',
-          '更新说明',
-          '版本状态',
-          '记录时间',
-          '操作',
-        ]
-      : [
-          '反馈事项',
-          '所属工具',
-          '关联版本',
-          '反馈人',
-          '处理状态',
-          '反馈时间',
-          '操作',
-        ]
   return (
     <section
       className="cat-collection"
       aria-label={isApps ? '工具清单' : isReleases ? '发布记录' : '反馈列表'}
     >
       <div className="cat-top">
-        <Tabs options={options} selected={scope} change={change(setScope)} />
+        <Tabs
+          options={options}
+          label={isApps ? '项目目录' : '按状态筛选'}
+          selected={isApps ? selectedTab : scope}
+          change={
+            isApps
+              ? (tab) => {
+                  if (tab === selectedTab) return
+                  setDirectoryTab(tab)
+                  setSource('')
+                  setOwner('')
+                  if (parentId) go('apps')
+                  setPage(1)
+                }
+              : change(setScope)
+          }
+        />
         <SearchInput
           term={term}
           change={change(setTerm)}
@@ -644,54 +527,86 @@ function PageBody({ w, view, open, register, go }: Props) {
         </span>
         {isApps ? (
           <>
-            <Select label="项目来源" value={source} change={change(setSource)}>
-              {Object.entries(sourceLabels).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-            <Select label="项目形态" value={form} change={change(setForm)}>
-              {Object.entries(formNames).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </Select>
-            {w.apps.some((a) => a.project.form === 'toolbox') && (
-              <Select
-                label="所属工具箱"
-                value={parentId}
-                change={change(setParentId)}
-              >
-                {w.apps
-                  .filter((a) => a.project.form === 'toolbox')
-                  .map((a) => (
-                    <option value={a.id} key={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-              </Select>
-            )}
-            <Select label="全部业务" value={kind} change={change(setKind)}>
-              {Object.entries(kindName).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </Select>
-            <Select label="使用团队" value={owner} change={change(setOwner)}>
+            <Select
+              label="使用人或团队"
+              value={owner}
+              change={change(setOwner)}
+            >
               {teams.map((team) => (
                 <option key={team}>{team}</option>
               ))}
             </Select>
-            <Select label="运行方式" value={mode} change={change(setMode)}>
-              {Object.entries(modeName).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </Select>
+            <button
+              className="cat-filter-toggle"
+              aria-expanded={moreFilters}
+              onClick={() => setMoreFilters(!moreFilters)}
+            >
+              更多筛选 <ChevronDown size={13} />
+            </button>
+            {moreFilters && (
+              <>
+                <Select
+                  label="维护状态"
+                  value={scope}
+                  change={change(setScope)}
+                >
+                  <option value="active">在用</option>
+                  <option value="archived">已归档</option>
+                </Select>
+                {selectedTab === 'work' && (
+                  <Select
+                    label="项目来源"
+                    value={source}
+                    change={change(setSource)}
+                  >
+                    {Object.entries(sourceLabels)
+                      .filter(([key]) => key !== 'demo')
+                      .map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                  </Select>
+                )}
+                <Select label="项目形态" value={form} change={change(setForm)}>
+                  {Object.entries(formNames).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+                {toolboxes.length > 0 && (
+                  <Select
+                    label="所属工具箱"
+                    value={parentId}
+                    change={(id) => {
+                      setPage(1)
+                      go('apps', id)
+                    }}
+                  >
+                    {toolboxes.map((a) => (
+                      <option value={a.id} key={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+                <Select label="全部业务" value={kind} change={change(setKind)}>
+                  {Object.entries(kindName).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+                <Select label="运行方式" value={mode} change={change(setMode)}>
+                  {Object.entries(modeName).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+              </>
+            )}
           </>
         ) : (
           <Select label="全部工具" value={appId} change={change(setAppId)}>
@@ -717,7 +632,25 @@ function PageBody({ w, view, open, register, go }: Props) {
           </button>
         )}
       </div>
-      {rows.length > 0 ? (
+      {installed.length > 0 && (
+        <div className="cat-installed">
+          {installed.map((app) => (
+            <button className="cat-version" key={app.id} onClick={() => open({ type: 'asset', id: app.id })}>
+              <Tag size={12} /> {app.name} · 本机已安装 {app.installedVersion}
+            </button>
+          ))}
+        </div>
+      )}
+      {isApps && groups.length > 0 ? (
+        <ProjectDirectory
+          groups={groups.slice((page - 1) * pageSize, page * pageSize)}
+          apps={w.apps}
+          latest={latest}
+          links={linksByApp}
+          open={open}
+          go={go}
+        />
+      ) : !isApps && rows.length > 0 ? (
         <div className="cat-scroll">
           <table className="cat-table">
             <thead>
@@ -731,17 +664,7 @@ function PageBody({ w, view, open, register, go }: Props) {
             </thead>
             <tbody>
               {rows.map((item) =>
-                'mode' in item ? (
-                  <AssetRow
-                    key={item.id}
-                    app={item}
-                    chats={linksByApp.get(item.id) || []}
-                    go={go}
-                    parent={apps.get(item.project.parentId)}
-                    latest={latest.get(releaseOwner(item))}
-                    open={open}
-                  />
-                ) : 'notes' in item ? (
+                'notes' in item ? (
                   <ReleaseRow
                     key={item.id}
                     release={item}
@@ -774,7 +697,9 @@ function PageBody({ w, view, open, register, go }: Props) {
             {filtersActive
               ? '没有符合条件的记录'
               : isApps
-                ? '台账中还没有工具'
+                ? selectedTab === 'demo'
+                  ? '台账中没有示例项目'
+                  : '还没有工作项目'
                 : isReleases
                   ? '还没有版本发布'
                   : '还没有反馈记录'}
@@ -784,7 +709,7 @@ function PageBody({ w, view, open, register, go }: Props) {
               清除筛选
               <ArrowRight size={13} />
             </button>
-          ) : isApps ? (
+          ) : isApps && selectedTab !== 'demo' ? (
             <button onClick={register}>
               登记工具
               <ArrowRight size={13} />
@@ -792,7 +717,9 @@ function PageBody({ w, view, open, register, go }: Props) {
           ) : null}
         </div>
       )}
-      <Pages total={filtered.length} page={page} setPage={setPage} />
+      {(!isApps || total > pageSize) && (
+        <Pages total={total} page={page} setPage={setPage} />
+      )}
     </section>
   )
 }

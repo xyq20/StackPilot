@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#1c1c32" />
+    <script>
+      try {
+        if (localStorage.getItem('stackpilot-theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark'
+        }
+      } catch {}
+    </script>
     <link rel="icon" href="/mark.svg" />
     <title>StackPilot · 开发项目工作台</title>
   </head>

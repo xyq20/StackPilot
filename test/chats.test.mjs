@@ -304,3 +304,223 @@ test('migrates old links and imports separate machines atomically, leaving local
   assert.ok(readback.find((l) => l.id === previousId))
   assert.equal(readback.filter((l) => l.location === 'remote').length, 2)
 })
+
+test('同步当前 Codex 项目每项最近三个本机对话，保留手工关联和移除选择', async (t) => {
+  const { home } = fixture(t)
+  const previousHome = process.env.STACKPILOT_CODEX_HOME
+  process.env.STACKPILOT_CODEX_HOME = home
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.STACKPILOT_CODEX_HOME
+    else process.env.STACKPILOT_CODEX_HOME = previousHome
+  })
+  const source = new DatabaseSync(path.join(home, 'state_5.sqlite'))
+  t.after(() => source.close())
+  source.exec(`DELETE FROM threads;
+    ALTER TABLE threads ADD COLUMN recency_at_ms INTEGER;
+    ALTER TABLE threads ADD COLUMN project_id TEXT;
+    ALTER TABLE threads ADD COLUMN attached_thread_parent_id TEXT;
+    CREATE TABLE projects(id TEXT PRIMARY KEY);
+    CREATE TABLE project_roots(project_id TEXT,position INTEGER,path TEXT);
+    INSERT INTO projects VALUES('a'),('b'),('c');
+    INSERT INTO project_roots VALUES ('a',0,'/work/Café'),('a',1,'/shared'),
+      ('b',0,'/work/Café/sub'),('b',1,'/shared'),('c',0,'/elsewhere')`)
+  const store = openStore(':memory:', false)
+  t.after(() => store.db.close())
+  const register = (name, folder) =>
+    store.register({
+      name,
+      folder,
+      kind: 'tool',
+      owner: '',
+      url: '',
+      timeout: 15,
+      description: '',
+      mode: 'desktop',
+      usage: '',
+    }).id
+  const project = register('主项目', '/work/Café')
+  const nested = register('子项目', '/work/Café/sub')
+  register('旧项目', '/past')
+  register('目录冲突一', '/elsewhere')
+  register('目录冲突二', '/elsewhere')
+  const insert =
+    source.prepare(`INSERT INTO threads(id,title,source,cwd,recency_at_ms,project_id,archived,attached_thread_parent_id)
+    VALUES(?,?,'cli',?,?,?,?,?)`)
+  function thread(time, cwd, projectId = null, archived = 0, attached = null) {
+    const id = randomUUID()
+    insert.run(id, '会话 ' + time, cwd, time, projectId, archived, attached)
+    return id
+  }
+  const oldest = thread(10, '/work/Café')
+  const fourth = thread(20, '/work/Café')
+  const third = thread(30, '/work/Café/subfolder')
+  const second = thread(40, '/work/Café'.normalize('NFD') + '/src')
+  // This archived thread belongs to the first project even after moving folders.
+  const first = thread(50, '/past', 'a', 1)
+  const nestedId = thread(60, '/work/Café/sub/src')
+  thread(100, '/work/Café', null, 0, first)
+  thread(101, '/shared/src') // shared secondary root
+  thread(102, '/elsewhere') // duplicate registered folders
+  thread(103, '/past') // no current Codex project
+  thread(104, '/work/CaféPlus') // prefix, not a child
+  thread(105, '/work/Café', 'deleted-project')
+  for (let n = 0; n < 101; n++) thread(200 + n, '/other')
+
+  async function call(route, data = {}) {
+    let result
+    await handleChatRequest({
+      req: { method: 'POST' },
+      route,
+      store,
+      body: async () => data,
+      json: (_, value) => {
+        result = value
+      },
+      fail: (status, message) => Object.assign(Error(message), { status }),
+    })
+    return result
+  }
+  const sync = () => call('/api/chat-links/sync-local')
+  const read = (id) =>
+    withChatLinks(store, {}).chatLinks.filter(
+      (l) => l.appId === id && l.location === 'local',
+    )
+  assert.deepEqual(await sync(), {
+    total: 112,
+    added: 4,
+    skipped: 108,
+    unchanged: 0,
+    updated: 0,
+    removed: 0,
+  })
+  assert.deepEqual(
+    read(project).map((l) => l.threadId),
+    [first, second, third],
+  )
+  assert.deepEqual(
+    read(nested).map((l) => l.threadId),
+    [nestedId],
+  )
+  assert.equal((await sync()).unchanged, 4)
+  const manual = (id) =>
+    call('/api/chat-links', { threadId: id, appId: project })
+  await assert.rejects(manual(oldest), { status: 409 })
+  await call('/api/chat-links', {
+    threadId: first,
+    appId: project,
+    location: 'remote',
+    machine: '另一台',
+  })
+  await call('/api/chat-links/' + read(project)[0].id + '/unlink')
+  const restored = await manual(oldest)
+  assert.equal((await sync()).added, 0)
+  assert.deepEqual(
+    read(project).map((l) => l.threadId),
+    [second, third, oldest],
+  )
+  source.prepare('UPDATE threads SET recency_at_ms=90 WHERE id=?').run(fourth)
+  const rotation = await sync()
+  assert.equal(rotation.added, 1)
+  assert.equal(rotation.removed, 1)
+  assert.deepEqual(
+    read(project).map((l) => l.threadId),
+    [fourth, second, oldest],
+  )
+  await call('/api/chat-links/' + restored.id + '/unlink')
+  await manual(first)
+  assert.deepEqual(
+    read(project).map((l) => l.threadId),
+    [fourth, first, second],
+  )
+  assert.equal((await sync()).unchanged, 4)
+  assert.equal(
+    withChatLinks(store, {}).chatLinks.filter((l) => l.location === 'remote')
+      .length,
+    1,
+  )
+
+  source.exec(`DROP TABLE project_roots`)
+  await assert.rejects(sync(), { status: 503 })
+  assert.equal(read(project).length, 3)
+  source.exec(`DROP TABLE projects`)
+  assert.equal((await sync()).added > 0, true) // legacy index uses registered folders
+})
+
+test('旧库超额的手工关联只在同步时收回当前项目多余的本机项', async (t) => {
+  const { home, one, two } = fixture(t)
+  const previousHome = process.env.STACKPILOT_CODEX_HOME
+  process.env.STACKPILOT_CODEX_HOME = home
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.STACKPILOT_CODEX_HOME
+    else process.env.STACKPILOT_CODEX_HOME = previousHome
+  })
+  const source = new DatabaseSync(path.join(home, 'state_5.sqlite'))
+  source.exec(`CREATE TABLE projects(id TEXT PRIMARY KEY);
+    CREATE TABLE project_roots(project_id TEXT,position INTEGER,path TEXT);
+    INSERT INTO projects VALUES ('current');
+    INSERT INTO project_roots VALUES ('current',0,'/work/toolkit')`)
+  source.close()
+  const file = path.join(home, 'old-manager.sqlite')
+  let store = openStore(file, false)
+  const register = (folder) =>
+    store.register({
+      name: folder,
+      folder,
+      kind: 'tool',
+      owner: '',
+      url: '',
+      timeout: 15,
+      description: '',
+      mode: 'desktop',
+      usage: '',
+    }).id
+  const project = register('/work/toolkit'),
+    previous = register('/work/old')
+  const unknown = [randomUUID(), randomUUID(), randomUUID()]
+  store.db.exec(`CREATE TABLE chat_links (
+    id TEXT PRIMARY KEY, appId TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+    threadId TEXT NOT NULL, title TEXT NOT NULL, cwd TEXT NOT NULL, location TEXT NOT NULL,
+    machine TEXT NOT NULL COLLATE NOCASE, UNIQUE(appId,location,machine,threadId)
+  )`)
+  const insert = store.db.prepare(
+    'INSERT INTO chat_links VALUES(?,?,?,?,?,?,?)',
+  )
+  for (const id of [one, two, ...unknown]) {
+    for (const app of [project, previous])
+      insert.run(randomUUID(), app, id, id, '', 'local', '')
+  }
+  insert.run(randomUUID(), project, one, '远端', '', 'remote', '同事电脑')
+  store.db.close()
+  store = openStore(file, false)
+  t.after(() => store.db.close())
+  const links = (id) =>
+    withChatLinks(store, {})
+      .chatLinks.filter((l) => l.appId === id && l.location === 'local')
+      .map((l) => l.threadId)
+  assert.equal(links(project).length, 5)
+  const sync = async () => {
+    let result
+    await handleChatRequest({
+      req: { method: 'POST' },
+      route: '/api/chat-links/sync-local',
+      store,
+      body: async () => ({}),
+      json: (_, value) => {
+        result = value
+      },
+      fail: (status, message) => Object.assign(Error(message), { status }),
+    })
+    return result
+  }
+  assert.equal((await sync()).removed, 2)
+  // The second indexed conversation is a manual cross-project link. It still
+  // ranks ahead of unknown threads, which tie-break by their insertion order.
+  assert.deepEqual(new Set(links(project)), new Set([one, two, unknown[2]]))
+  assert.equal(links(previous).length, 5)
+  assert.equal(
+    withChatLinks(store, {}).chatLinks.filter((l) => l.location === 'remote')
+      .length,
+    1,
+  )
+  assert.equal((await sync()).removed, 0)
+})

@@ -149,7 +149,7 @@ function ToolIdentity({ app }: { app: App }) {
   )
 }
 
-function Facts({ entries }: { entries: [string, ReactNode][] }) {
+function Facts({ entries }: { entries: readonly (readonly [string, ReactNode])[] }) {
   return (
     <dl className="cd-facts">
       {entries.map(([name, value]) => (
@@ -220,6 +220,7 @@ function Asset({
   const current = currentRelease(app, releases)
   const parent = w.apps.find((a) => a.id === app.project.parentId)
   const publisher = app.project.form === 'module' ? parent : app
+  const installedVersion = publisher?.installedVersion
   const distribution = distributionUrl(publisher)
   const open = (type: CatalogDialog['type'], id = app.id) =>
     setDialog({ type, id })
@@ -334,8 +335,9 @@ function Asset({
               ['使用团队', app.owner || '尚未填写'],
               ['工具类别', kindName[app.kind]],
               ['运行方式', modeName[app.mode]],
+              ...(installedVersion ? [['本机已安装', installedVersion] as const] : []),
               [
-                parent ? '工具箱版本' : '当前版本',
+                installedVersion ? '最新发布' : parent ? '工具箱版本' : '当前版本',
                 current ? (
                   <button
                     className="cd-text"
@@ -375,6 +377,7 @@ function Asset({
       )}
       {tab === 'versions' && (
         <div className="cd-list">
+          {installedVersion && <p className="prj-muted">本机已安装 <strong>{installedVersion}</strong></p>}
           {parent && <p className="prj-muted">以下为 {parent.name} 的版本。</p>}
           {releases.map((r) => (
             <button key={r.id} onClick={() => open('release-detail', r.id)}>
@@ -384,7 +387,7 @@ function Asset({
               <span className="cd-listtext">
                 <strong>
                   {r.version}
-                  {r.id === current?.id && <em>当前版本</em>}{' '}
+                  {r.id === current?.id && <em>{installedVersion ? '最新发布' : '当前版本'}</em>}{' '}
                   <em>{r.github ? 'GitHub 正式版' : '本地记录'}</em>
                 </strong>
                 <small>

@@ -1,0 +1,170 @@
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  color: #595d73;
+}
+
+.theme-toggle:hover {
+  background: #eeebf8;
+  color: #624bc1;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --theme-bg: #141622;
+  --theme-panel: #1c2031;
+  --theme-raised: #262b40;
+  --theme-soft: #181c2b;
+  --theme-border: #353c52;
+  --theme-text: #e9ebf4;
+  --theme-muted: #adb4c9;
+  --theme-accent: #c0b0ff;
+  --theme-accent-bg: #352b53;
+  --theme-good: #88dfbc;
+  --theme-good-bg: #203a35;
+  --theme-bad: #ffaaa9;
+  --theme-bad-bg: #442c36;
+  --theme-warn: #f4c88b;
+  --theme-warn-bg: #41352c;
+  --theme-info: #a9c5ff;
+  --theme-info-bg: #293552;
+  --border: var(--theme-border);
+  --panel-stroke: var(--theme-border);
+  --muted: var(--theme-muted);
+  --violet: var(--theme-accent);
+  --accent: var(--theme-accent);
+  --title: var(--theme-text);
+  color: var(--theme-text);
+  background: var(--theme-bg);
+}
+
+:root[data-theme='dark'] :is(.topbar, .panel, .metric, .quick-search, .finder-panel, .sd-shell) {
+  background: var(--theme-panel);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .trend {
+  background: linear-gradient(112deg, #222033, #28253d);
+}
+
+:root[data-theme='dark'] :is(.breadcrumbs b, .page-head h1, .qs-items strong, .empty strong, .app-name strong, .finder-result strong) {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(.breadcrumbs, .bread-panel, .mobile-menu, .page-head p, .date-label, .global-search, .bell-btn, .qs-input, .qs-items small, .empty, .boot p, .metric-label, .metric-foot, .metric-value small, .kind-tabs button, .table-footer, .kind-label, .num-cell, .num-cell span, .last-heart, .app-name small, .search-field, .select-wrap select, .finder-search, .finder-result > svg, .finder-result strong small, .finder-result > span > span) {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .theme-toggle {
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] :is(.theme-toggle:hover, .qs-items .chosen, .qs-items button:hover, .kind-tabs .selected) {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .bell-btn i {
+  box-shadow: 0 0 0 2px var(--theme-panel);
+}
+
+:root[data-theme='dark'] :is(.global-search kbd, .subtle, .demo-badge, .heading-count small, .qs-input button, .pager) {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] :is(.demo-badge, .heading-count small, .text-link, .finder-link, .finder-remote, .finder-foot button, .connection-error button, .qs-items > button > svg) {
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] :is(.kind-tabs, .program-table th, .finder-foot) {
+  background: var(--theme-soft);
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] :is(.program-table th, .program-table td, .incident-item, .finder-list li, .finder-foot) {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .program-table tr:hover td {
+  background: var(--theme-raised);
+}
+
+:root[data-theme='dark'] :is(.finder-search, .finder-controls select, .sd-fields input:not([type='radio']), .sd-fields textarea, .sd-fields select) {
+  background: var(--theme-soft);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(.finder-search input, .qs-input input, .search-field input) {
+  background: transparent;
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(.qs-input, .finder-search, .sd-fields) :is(input, textarea)::placeholder {
+  color: var(--theme-muted);
+  opacity: 1;
+}
+
+:root[data-theme='dark'] :is(.connection-error, .incident-symbol:not(.error), .status.warning, .sd-amber) {
+  background: var(--theme-warn-bg);
+  color: var(--theme-warn);
+}
+
+:root[data-theme='dark'] :is(.incident-symbol.error, .sd-red, .sd-error) {
+  background: var(--theme-bad-bg);
+  color: var(--theme-bad);
+}
+
+:root[data-theme='dark'] :is(.status.healthy, .sd-green) {
+  background: var(--theme-good-bg);
+  color: var(--theme-good);
+}
+
+:root[data-theme='dark'] .status.pending {
+  background: var(--theme-info-bg);
+  color: var(--theme-info);
+}
+
+:root[data-theme='dark'] .status.offline {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] :is(.sd-head, .sd-foot, .sd-section, .sd-navrows, .sd-navrows button + button, .sd-code > div) {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] :is(.sd-head, .sd-foot, .sd-navrows button) {
+  background: var(--theme-panel);
+}
+
+:root[data-theme='dark'] :is(.sd-head h2, .sd-shell h3, .sd-meta dd, .sd-navrows button span, .sd-fields label, .sd-fields legend) {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(.sd-copy, .sd-meta dt, .sd-navrows small, .sd-tabs button, .sd-message) {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] :is(.sd-shell .sd-btn:not(.sd-primary), .sd-icon, .sd-types label, .sd-token, .sd-note, .sd-message, .sd-tabs) {
+  background: var(--theme-raised);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] :is(.sd-shell .sd-btn:not(.sd-primary):hover, .sd-icon:hover, .sd-types .sd-active, .sd-navrows button:hover, .sd-tabs button.sd-active) {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] :is(.sd-shell .sd-link, .sd-meta dd a, .sd-fields label b) {
+  color: var(--theme-accent);
+}

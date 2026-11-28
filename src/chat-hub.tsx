@@ -5,7 +5,6 @@ import {
   Download,
   ChevronDown,
   Settings2,
-  Check,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -38,6 +37,10 @@ type Props = {
 }
 type Tab = 'local' | 'linked' | 'match'
 const pageSize = 12
+const activityDate = new Intl.DateTimeFormat('zh-CN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
 function hints(app: App | undefined) {
   if (!app) return []
   const basename = (v: string) =>
@@ -69,6 +72,7 @@ type ImportCounts = {
   unchanged: number
   total: number
 }
+type SyncCounts = ImportCounts & { removed: number; skipped: number }
 function manifestFile(raw: unknown, apps: App[], scope: string): Manifest {
   const m = raw as Partial<Manifest> | null
   if (
@@ -446,6 +450,9 @@ function BindingForm({
       ),
   )
   const [appId, setAppId] = useState(scope || available[0]?.id || '')
+  const localCount = links.filter(
+    (l) => l.appId === appId && l.location === 'local',
+  ).length
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   useEffect(() => {
@@ -573,6 +580,12 @@ function BindingForm({
         {available.length === 0 && (
           <p className="ch-note">当前没有可关联的项目。</p>
         )}
+        {where === 'local' && localCount >= 3 && (
+          <p className="ch-note">
+            此项目已有 {localCount}{' '}
+            条本机关联。添加其他会话前，请先在「已关联」中解除一条。
+          </p>
+        )}
         {error && (
           <p className="ch-error" role="alert">
             {error}
@@ -621,7 +634,9 @@ function Hub({ w, appId, refresh, go }: Props) {
   })
   const [loading, setLoading] = useState(false),
     [loadError, setLoadError] = useState('')
+  const [includeArchived, setIncludeArchived] = useState(false)
   const [message, setMessage] = useState(''),
+    [actionError, setActionError] = useState(''),
     [busy, setBusy] = useState(false)
   const [binding, setBinding] = useState<Thread | null | undefined>()
   const [initialRemote, setInitialRemote] = useState(false),
@@ -638,6 +653,7 @@ function Hub({ w, appId, refresh, go }: Props) {
       limit: String(pageSize),
       offset: String(page * pageSize),
     })
+    if (includeArchived) q.set('includeArchived', '1')
     if (tab === 'match')
       terms
         .split('\n')
@@ -662,19 +678,26 @@ function Hub({ w, appId, refresh, go }: Props) {
       active = false
       clearTimeout(timer)
     }
-  }, [terms, tab, query, page, rev])
-  const projectName = (id: string) =>
-    w.apps.find((a) => a.id === id)?.name || id
-  const needle = query.trim().toLocaleLowerCase()
-  const links = bound.filter((l) =>
-    [
-      l.title,
-      l.cwd,
-      l.threadId,
-      l.machine || '本机',
-      projectName(l.appId),
-    ].some((s) => s.toLocaleLowerCase().includes(needle)),
-  )
+  }, [terms, tab, query, page, rev, includeArchived])
+  const projects = new Map(w.apps.map((project) => [project.id, project]))
+  const projectName = (id: string) => projects.get(id)?.name || id
+  const tokens = query.trim().normalize('NFC').toLocaleLowerCase().split(/\s+/)
+  const links = bound.filter((link) => {
+    const project = projects.get(link.appId)
+    const fields = [
+      link.title,
+      link.cwd,
+      link.threadId,
+      link.machine || '本机',
+      link.appId,
+      project?.name,
+      project?.owner,
+    ]
+      .join(' ')
+      .normalize('NFC')
+      .toLocaleLowerCase()
+    return tokens.every((token) => fields.includes(token))
+  })
   const total = tab === 'linked' ? links.length : res.total
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const current = Math.min(page, pages - 1)
@@ -686,25 +709,32 @@ function Hub({ w, appId, refresh, go }: Props) {
     setTab(t)
     setPage(0)
     setMessage('')
+    setActionError('')
     setCopyFallback('')
   }
-  async function mutate(path: string, data: unknown, note: string) {
+  async function mutate<T>(
+    path: string,
+    data: unknown,
+    note: string | ((result: T) => string),
+  ) {
     if (mutation.current) return
     mutation.current = true
     setBusy(true)
     setMessage('')
+    setActionError('')
     try {
-      await api(path, data)
+      const result = await api<T>(path, data)
       await refresh()
-      setMessage(note)
+      setMessage(typeof note === 'string' ? note : note(result))
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : '保存失败，请重试')
+      setActionError(e instanceof Error ? e.message : '保存失败，请重试')
     } finally {
       setBusy(false)
       mutation.current = false
     }
   }
   async function copy(target: Thread | ChatLink) {
+    setActionError('')
     const machine =
       'location' in target && target.location === 'remote' ? target.machine : ''
     const url = threadUrl(target.threadId)
@@ -725,6 +755,7 @@ function Hub({ w, appId, refresh, go }: Props) {
   const saved = async (note: string) => {
     await refresh()
     setMessage(note)
+    setActionError('')
     setTab('linked')
     setQuery('')
     setPage(0)
@@ -740,21 +771,45 @@ function Hub({ w, appId, refresh, go }: Props) {
   const isLoading = tab !== 'linked' && loading
   return (
     <section className="ch-hub">
-      {app && (
-        <div className="ch-scope">
-          <Folder size={16} />
-          <strong>{app.name}</strong>
-          <button onClick={() => go('chats')}>
-            全部项目 <ChevronRight size={13} />
+      <div className="ch-scope">
+        <label>
+          <Folder size={16} /> 项目
+          <select
+            aria-label="按项目查看会话"
+            value={scope}
+            onChange={(e) => go('chats', e.target.value)}
+          >
+            <option value="">全部项目</option>
+            {w.apps.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!scope && (
+          <button
+            className="ch-btn"
+            disabled={busy}
+            onClick={() =>
+              void mutate<SyncCounts>(
+                'chat-links/sync-local',
+                {},
+                (r) =>
+                  `同步完成，新增 ${r.added} 条，更新 ${r.updated} 条，已有 ${r.unchanged} 条，移除过时关联 ${r.removed} 条。`,
+              )
+            }
+          >
+            <RefreshCw size={14} /> 同步本机项目会话
           </button>
-        </div>
+        )}
+      </div>
+      {!scope && (
+        <p className="ch-note">
+          按最近活动为当前 Codex 项目同步会话，每个项目最多 3
+          条本机关联，手动添加的优先保留。
+        </p>
       )}
-      <TransferPanel
-        scope={scope}
-        apps={w.apps}
-        saved={saved}
-        remoteManual={() => manual(true)}
-      />
       <div className="ch-bar">
         <nav aria-label="对话范围">
           {(
@@ -776,7 +831,11 @@ function Hub({ w, appId, refresh, go }: Props) {
             </button>
           ))}
         </nav>
-        <button className="ch-btn ch-primary" onClick={() => manual(true)}>
+        <button
+          className="ch-btn ch-primary"
+          disabled={busy}
+          onClick={() => manual(false)}
+        >
           <Plus size={15} />
           添加链接
         </button>
@@ -788,7 +847,7 @@ function Hub({ w, appId, refresh, go }: Props) {
             aria-label="搜索对话"
             placeholder={
               tab === 'linked'
-                ? '搜索对话、电脑、目录或项目'
+                ? '搜索标题、项目、使用人、目录或 ID'
                 : '搜索对话标题、目录或 ID'
             }
             value={query}
@@ -799,6 +858,19 @@ function Hub({ w, appId, refresh, go }: Props) {
             }}
           />
         </label>
+        {tab !== 'linked' && (
+          <label className="ch-include-archived">
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(e) => {
+                setIncludeArchived(e.target.checked)
+                setPage(0)
+              }}
+            />
+            包含归档会话
+          </label>
+        )}
         <button
           className="ch-btn"
           onClick={() => {
@@ -817,9 +889,13 @@ function Hub({ w, appId, refresh, go }: Props) {
       )}
       {message && (
         <div className="ch-status" role="status">
-          <Check size={15} />
           {message}
         </div>
+      )}
+      {actionError && (
+        <p className="ch-error" role="alert">
+          {actionError}
+        </p>
       )}
       {copyFallback && (
         <input
@@ -912,9 +988,14 @@ function Hub({ w, appId, refresh, go }: Props) {
                       <small title={row.cwd || row.threadId}>
                         {row.cwd || row.threadId}
                       </small>
+                      {!!link?.lastActivity && (
+                        <small className="ch-activity">
+                          最近活动 {activityDate.format(link.lastActivity)}
+                        </small>
+                      )}
                     </div>
                   </div>
-                  <span
+                  <div
                     className={
                       'ch-project ' + (link || linked.length ? 'ch-bound' : '')
                     }
@@ -924,7 +1005,10 @@ function Hub({ w, appId, refresh, go }: Props) {
                       : linked.length
                         ? linked.map((l) => projectName(l.appId)).join('、')
                         : '未关联'}
-                  </span>
+                    {link && projects.get(link.appId)?.owner && (
+                      <small>{projects.get(link.appId)?.owner}</small>
+                    )}
+                  </div>
                   <div className="ch-row-actions">
                     {remote && (
                       <>
@@ -1029,6 +1113,12 @@ function Hub({ w, appId, refresh, go }: Props) {
           )}
         </>
       )}
+      <TransferPanel
+        scope={scope}
+        apps={w.apps}
+        saved={saved}
+        remoteManual={() => manual(true)}
+      />
       {editingStation && (
         <StationForm
           link={editingStation}

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 106 56" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="glazing" x1="0" y1="0" x2=".75" y2="1">
+      <stop stop-color="#9cc7c1" stop-opacity=".71"/>
+      <stop offset=".48" stop-color="#d7eeea" stop-opacity=".47"/>
+      <stop offset="1" stop-color="#abcfcb" stop-opacity=".6"/>
+    </linearGradient>
+    <linearGradient id="cap" x2="0" y2="1">
+      <stop stop-color="#edf0de"/>
+      <stop offset=".32" stop-color="#bccac0"/>
+      <stop offset=".72" stop-color="#9caea4"/>
+      <stop offset="1" stop-color="#647970"/>
+    </linearGradient>
+  </defs>
+  <!-- The broad top bevel and short glass face follow the wall cutaway. -->
+  <path d="M1 7h104l-.5 47.5H2z" fill="url(#glazing)" stroke="#80998d" stroke-width="1"/>
+  <path d="m6 39 47-30h12L12 43zm45 13 53-33v4L57 52z" fill="#fff8e9" opacity=".31"/>
+  <path d="M2 9v43m101-43v43" stroke="#dfefdd" stroke-width="1.5"/>
+  <path d="M0 6.7 3 .6h100.5l2.5 6.1z" fill="url(#cap)"/>
+  <path d="M1 6.7h104v3.5H1z" fill="#74877c"/>
+  <path d="M3 1.5h99.5" stroke="#fff7dc" stroke-opacity=".95"/>
+  <path d="M2 10.5h101" stroke="#b9d6c9"/>
+  <path d="M2 51h102v3.4H2z" fill="#92a59a"/>
+</svg>

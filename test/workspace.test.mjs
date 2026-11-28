@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -19,6 +19,7 @@ async function launch(directory, demo = false) {
       PORT: '0',
       STACKPILOT_DATA: directory,
       STACKPILOT_DEMO: demo ? '1' : '0',
+      STACKPILOT_TOOLBOX_SYNC: '0',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -93,6 +94,81 @@ const failed = {
   duration: 1270,
   message: '缺少订单编号',
 }
+
+test('运行看板监听真实文件追加，立即更新库存日志和补跑结论', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'stackpilot-live-log-'))
+  const service = await launch(directory)
+  t.after(async () => {
+    await service.stop()
+    await rm(directory, { force: true, recursive: true })
+  })
+  const records = path.join(directory, 'inventory', '.local')
+  await mkdir(records, { recursive: true })
+  const folder = path.dirname(records)
+  await writeFile(path.join(folder, 'package.json'), '{"name":"inventory-workbench"}')
+  await writeFile(path.join(folder, 'patrol.cjs'), '')
+  const started = new Date(Date.now() - 60_000)
+  const batch = new Date(started.getTime() + 8 * 3600000).toISOString().slice(0, 16).replace(':', '-')
+  const plan = { enabled: true, startAt: started, intervalMinutes: 360 }
+  await writeFile(path.join(records, 'patrol-state.json'), JSON.stringify(plan))
+  await writeFile(path.join(records, 'replenishment-schedule.json'), JSON.stringify({
+    ...plan, lastStartedAt: started, lastFinishedAt: new Date(started.getTime() + 1000),
+    lastOutcome: 'failed', lastError: '初次执行失败',
+  }))
+  const stockLog = path.join(records, 'patrol.jsonl')
+  const monthlyLog = path.join(records, 'replenishment-audit.jsonl')
+  await writeFile(stockLog, JSON.stringify({ id: 'stock-first', time: started, text: '库存巡查已开始' }) + '\n')
+  await writeFile(monthlyLog, JSON.stringify({
+    id: 'first', type: 'cycle.failed', month: batch, at: started, error: '初次执行失败',
+  }) + '\n')
+  const registered = await service.post('apps', { ...registration, name: '库存监控台', folder, url: '' })
+  assert.equal(registered.status, 201)
+  const controller = new AbortController()
+  const response = await fetch(service.base + '/api/operations/events', {
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+  })
+  assert.match(response.headers.get('content-type'), /text\/event-stream/)
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffered = ''
+  async function nextChange() {
+    while (!buffered.includes('\n\n')) {
+      const { done, value } = await reader.read()
+      assert.equal(done, false)
+      buffered += decoder.decode(value, { stream: true })
+    }
+    const index = buffered.indexOf('\n\n')
+    const event = buffered.slice(0, index)
+    buffered = buffered.slice(index + 2)
+    assert.match(event, /data: changed/)
+  }
+  const read = async () => {
+    const response = await fetch(service.base + '/api/workspace?services=1')
+    assert.equal(response.status, 200)
+    const workspace = await response.json()
+    return workspace.dailyTasks
+  }
+  try {
+    await nextChange()
+    const initial = await read()
+    assert.equal(initial[0].logs[0].message, '库存巡查已开始')
+    assert.equal(initial[1].status, 'failed')
+    await nextChange() // The first snapshot attaches the file watcher.
+    await read()        // Prime the status cache before changing either source.
+    const at = new Date()
+    await appendFile(stockLog, JSON.stringify({ id: 'stock-done', time: at, text: '库存同步完成' }) + '\n')
+    await appendFile(monthlyLog, JSON.stringify({ id: 'done', type: 'cycle.completed', month: batch, at }) + '\n')
+    await nextChange()
+    const [stock, monthly] = await read()
+    assert.equal(stock.logs[0].message, '库存同步完成')
+    assert.equal(monthly.logs[0].message, '补货巡查完成')
+    assert.equal(monthly.status, 'success')
+    assert.equal(monthly.latestAt, at.getTime())
+    assert((await service.get()).dailyTasks.every((task) => !task.logs))
+  } finally {
+    controller.abort()
+  }
+})
 
 test('程序密钥、心跳、幂等运行、告警和持久化通过本机 HTTP 接口联动', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'stackpilot-http-'))

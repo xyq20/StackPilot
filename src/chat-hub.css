@@ -74,10 +74,28 @@
 }
 .ch-scope {
   justify-content: flex-start;
+  flex-wrap: wrap;
   font-size: 13px;
   background: #f7f6fc;
   color: #685e95;
   border-bottom: 1px solid var(--ch-border);
+}
+.ch-scope label,
+.ch-include-archived {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+}
+.ch-scope select {
+  min-width: 0;
+  max-width: min(340px, 65vw);
+  padding: 6px 8px;
+  border: 1px solid var(--ch-border);
+  border-radius: 6px;
+  background: white;
+  color: var(--ch-ink);
+  font: inherit;
 }
 .ch-scope button {
   margin-left: auto;
@@ -119,8 +137,13 @@
   padding: 6px;
 }
 .ch-tools {
+  flex-wrap: wrap;
   padding-top: 13px;
   padding-bottom: 13px;
+}
+.ch-include-archived {
+  color: #68697d;
+  font-size: 12px;
 }
 .ch-search {
   display: flex;
@@ -214,6 +237,16 @@
   color: #8b8c9e;
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+.ch-project small {
+  display: block;
+  color: #73728a;
+  margin-top: 3px;
+  font-size: 11px;
+}
+.ch-ident .ch-activity {
+  color: #696d80;
+  font-family: inherit;
 }
 .ch-bound {
   color: #615491;
@@ -558,9 +591,25 @@
   .ch-row {
     grid-template-columns: minmax(110px, 1fr) minmax(70px, auto);
   }
-  .ch-project,
   .ch-label > span:nth-child(2) {
     display: none;
+  }
+  .ch-row {
+    grid-template-areas: 'identity actions' 'project actions';
+  }
+  .ch-ident {
+    grid-area: identity;
+  }
+  .ch-row .ch-project {
+    display: block;
+    grid-area: project;
+  }
+  .ch-project small {
+    display: inline;
+    margin-left: 6px;
+  }
+  .ch-row-actions {
+    grid-area: actions;
   }
 }
 @media (max-width: 480px) {

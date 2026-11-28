@@ -78,7 +78,10 @@ export function updateCharacter(store, seatId, edit) {
   const { gender, look, accent, habit } = { ...current, ...edit }
   if (!['male', 'female', 'unset'].includes(gender))
     throw fail(400, '角色性别选项无效')
-  if (typeof look !== 'string' || !/^[mf](?:0[1-9]|10)$/.test(look))
+  if (
+    look !== 'm11' &&
+    (typeof look !== 'string' || !/^[mf](?:0[1-9]|10)$/.test(look))
+  )
     throw fail(400, '角色造型无效')
   if (
     (gender === 'male' && !look.startsWith('m')) ||

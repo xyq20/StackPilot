@@ -47,67 +47,6 @@
 .page-head h1 {
   color: #202236;
 }
-.mh-panel {
-  border: 1px solid var(--panel-stroke);
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 2px 6px #20253f04;
-  min-width: 0;
-}
-.mh-section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 18px 20px 14px;
-}
-.mh-section-head h2 {
-  color: var(--title);
-  font-size: 16px;
-  letter-spacing: -0.3px;
-  font-weight: 650;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.mh-section-head h2 > svg {
-  color: #7662c9;
-}
-.mh-link {
-  padding: 3px 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: #76669e;
-  white-space: nowrap;
-}
-.mh-link:hover {
-  color: #5539bc;
-  text-decoration: underline;
-}
-.mh-task-panel {
-  overflow: hidden;
-}
-.mh-task-panel .program-table {
-  min-width: 680px;
-}
-.mh-task-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 15px;
-  padding: 0 20px 18px;
-}
-.mh-task-summary span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: #6e6e85;
-}
-.mh-task-panel .program-table tr {
-  cursor: auto;
-}
 .runs-trend {
   margin-bottom: 18px;
 }
@@ -173,20 +112,6 @@
 }
 .nav-maintenance[open] summary svg {
   transform: rotate(90deg);
-}
-.home-task-switch {
-  display: none;
-}
-.home-worklist {
-  display: grid;
-  grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-  margin-top: 20px;
-}
-.home-worklist > div,
-#home-resume {
-  min-width: 0;
 }
 .finder-panel {
   min-width: 0;
@@ -332,6 +257,11 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.finder-result > span > .finder-purpose {
+  color: #4e4b60;
+  font-size: 13px;
+  line-height: 1.5;
+}
 .finder-result > svg {
   color: #8a889c;
   flex-shrink: 0;
@@ -342,12 +272,23 @@
 .finder-foot {
   border-top: 1px solid #e9e7f0;
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   padding: 11px 22px;
   color: #716f82;
   font-size: 11px;
   background: #fbfbfe;
+}
+.finder-examples {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.finder-examples input {
+  accent-color: #63539a;
+  margin: 0;
 }
 .finder-foot button:last-child {
   margin-left: auto;
@@ -363,13 +304,6 @@
 @media (max-width: 1190px) {
   :root {
     --rail: 190px;
-  }
-  .mh-section-head {
-    padding-inline: 16px;
-  }
-  .home-worklist {
-    gap: 15px;
-    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
   }
   .finder-head {
     padding-inline: 16px;
@@ -390,46 +324,6 @@
     padding-left: 15px;
   }
 }
-@media (max-width: 900px) {
-  .home-task-switch {
-    display: flex;
-    gap: 4px;
-    padding: 4px;
-    background: #eae9f2;
-    border: 1px solid #e1dfec;
-    border-radius: 10px;
-    margin-bottom: 12px;
-  }
-  .home-task-switch button {
-    min-width: 0;
-    flex: 1;
-    min-height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 4px;
-    color: #656379;
-    font-size: 13px;
-    border-radius: 7px;
-    white-space: nowrap;
-  }
-  .home-task-switch button[aria-pressed='true'] {
-    color: #6242ad;
-    background: #fff;
-    box-shadow: 0 1px 4px #32284420;
-    font-weight: 620;
-  }
-  .work-home:not([data-task='resume']) #home-resume,
-  .work-home:not([data-task='tools']) #home-tools,
-  .work-home:not([data-task='issues']) #home-issues {
-    display: none;
-  }
-  .home-worklist {
-    display: block;
-    margin: 0;
-  }
-}
 @media (max-width: 760px) {
   :root {
     --rail: 0px;
@@ -442,12 +336,6 @@
   }
 }
 @media (max-width: 640px) {
-  .mh-section-head {
-    padding: 15px 13px 11px;
-  }
-  .mh-section-head h2 {
-    font-size: 15px;
-  }
   .finder-head h2 {
     font-size: 16px;
   }

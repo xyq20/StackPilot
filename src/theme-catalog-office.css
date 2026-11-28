@@ -1,0 +1,343 @@
+:root[data-theme='dark'] .cat-collection {
+  --cat-ink: var(--theme-accent);
+  --cat-rule: var(--theme-border);
+  --cat-muted: var(--theme-muted);
+  background: var(--theme-panel);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(.directory-box, .owner-card) {
+  background: var(--theme-panel);
+}
+
+:root[data-theme='dark'] :is(.owner-board:not(.owner-board-compact), .directory-box-head) {
+  background: var(--theme-soft);
+}
+
+:root[data-theme='dark'] :is(.owner-card, .owner-tools li + li, .cat-table th, .cat-table td) {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .owner-card-head {
+  background: color-mix(in srgb, hsl(var(--owner-hue) 65% 58%) 13%, var(--theme-panel));
+}
+
+:root[data-theme='dark'] .owner-avatar {
+  background: color-mix(in srgb, hsl(var(--owner-hue) 65% 58%) 23%, var(--theme-panel));
+  color: hsl(var(--owner-hue) 72% 79%);
+}
+
+:root[data-theme='dark'] :is(
+  .cat-tool strong, .cat-text-link strong, .cat-search input, .cat-select select,
+  .directory-box h2, .directory-tool, .owner-card h3, .owner-tool-link
+) {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(
+  .cat-tabs button, .cat-search, .cat-search button,
+  .cat-select svg, .cat-table th, .cat-tool small, .cat-mode, .cat-mode svg,
+  .cat-date, .cat-inline-version, .cat-muted, .cat-empty, .cat-empty strong, .cat-parent,
+  .directory-intro p, .directory-row p, .directory-meta,
+  .owner-card-head small, .owner-tool-link svg, .owner-tools p
+) {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] :is(
+  .cat-search, .cat-select, .cat-page-footer button, .directory-profile,
+  .cd-dialog .cd-btn:not(.cd-main), .cd-fields :is(input, textarea, select),
+  .prj-copy-fallback input
+) {
+  background: var(--theme-soft);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .cat-search input::placeholder,
+:root[data-theme='dark'] .cd-fields :is(input, textarea)::placeholder {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .cat-version {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] :is(.cat-search, .cat-select):focus-within,
+:root[data-theme='dark'] :is(.cd-fields :is(input, textarea, select):focus, .cat-version:hover) {
+  border-color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] :is(
+  .cat-table th, .cat-tabs button:hover, .cat-table tbody tr:hover, .directory-row:hover
+) {
+  background: var(--theme-raised);
+}
+
+:root[data-theme='dark'] :is(
+  .cat-tabs small, .cat-archived, .cat-resolved, .cat-form:not(.cat-form-toolbox, .cat-form-module, .cat-form-remote),
+  .cat-origin:not(.official), .cd-badge.cd-quiet, .prj-device:not(.remote)
+) {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] :is(
+  .cat-tabs button[aria-pressed='true'], .cat-tabs [aria-pressed='true'] small,
+  .cat-version, .cat-form-toolbox, .cat-origin.official, .prj-device.remote
+),
+:root[data-theme='dark'] .cat-tabs button[aria-pressed='true']:hover {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] :is(.cat-active, .cat-ack, .cd-badge:not(.cd-quiet)) {
+  background: var(--theme-good-bg);
+  color: var(--theme-good);
+}
+
+:root[data-theme='dark'] :is(.cat-form-module, .cat-form-remote) {
+  background: var(--theme-info-bg);
+  color: var(--theme-info);
+}
+
+:root[data-theme='dark'] .cat-open {
+  background: var(--theme-warn-bg);
+  color: var(--theme-warn);
+}
+
+:root[data-theme='dark'] :is(
+  .cat-tool:hover strong, .cat-text-link:hover strong, .cat-tool-link:hover, .cat-link:hover,
+  .cat-empty > svg, .owner-tool-link:hover strong
+) {
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .cd-dialog {
+  --cd-ink: var(--theme-accent);
+  --cd-border: var(--theme-border);
+  --cd-muted: var(--theme-muted);
+  --cd-soft: var(--theme-raised);
+  background: var(--theme-panel);
+  color: var(--theme-text);
+  box-shadow: 0 20px 80px #05070db3;
+}
+
+:root[data-theme='dark'] .cd-dialog::backdrop {
+  background: #05070da6;
+}
+
+:root[data-theme='dark'] :is(.cd-head, .cd-footer, .cd-list button, .prj-chat-card) {
+  background: var(--theme-panel);
+}
+
+:root[data-theme='dark'] :is(.cd-list button:hover, .cd-dialog .cd-btn:hover:not(.cd-main), .cd-dialog .cd-icon:hover) {
+  background: var(--theme-raised);
+}
+
+:root[data-theme='dark'] :is(
+  .cd-dialog .cd-icon, .cd-identity small,
+  .prj-chat-line, .prj-chat-name a svg
+) {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] :is(
+  .cd-list button, .cd-listtext strong, .cd-fields label, .cd-fields :is(input, textarea, select),
+  .prj-chat-name :is(strong, a), .prj-copy-fallback input
+) {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(.cd-dialog .cd-text, .prj-chat-name a:hover) {
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .cd-dialog .cd-main {
+  background: #745ed0;
+  border-color: #745ed0;
+  color: #fff;
+}
+
+:root[data-theme='dark'] .cd-dialog .cd-main:hover {
+  background: #6854bf;
+}
+
+:root[data-theme='dark'] :is(.cd-listicon, .cd-listtext em, .prj-inherit, .cd-section-title h4 small) {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .cd-prose {
+  background: var(--theme-soft);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .cd-error {
+  background: var(--theme-bad-bg);
+  border-color: color-mix(in srgb, var(--theme-bad) 35%, var(--theme-border));
+  color: var(--theme-bad);
+}
+
+/* The illustrated room and its in-scene labels keep their own palette. */
+:root[data-theme='dark'] :is(.or-toolbar, .or-enlarged) {
+  background: var(--theme-panel);
+}
+
+:root[data-theme='dark'] :is(.or-footer, .or-line, .or-segments),
+:root[data-theme='dark'] .or-room-panel:not(.or-enlarged) .or-scroll {
+  background: var(--theme-soft);
+}
+
+:root[data-theme='dark'] :is(
+  .or-live, .or-segments button, .or-map-actions button, .or-legend span,
+  .or-line, .or-line select, .or-pan-note, .office-return
+) {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .or-live.online {
+  color: var(--theme-good);
+}
+
+:root[data-theme='dark'] .or-live.online i {
+  background: var(--theme-good);
+  box-shadow: 0 0 0 3px var(--theme-good-bg);
+}
+
+:root[data-theme='dark'] :is(.or-map-actions button, .or-line select) {
+  background: var(--theme-panel);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] :is(
+  .or-segments button[aria-pressed='true'], .or-map-actions button:hover,
+  .or-live-toggle[aria-pressed='true'], .or-inspect-link, .or-scene-link
+) {
+  background: var(--theme-accent-bg);
+  border-color: var(--theme-border);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .office-launch {
+  background: var(--theme-panel);
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .office-launch strong {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .office-launch small {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .office-inspector {
+  --oi-ink: var(--theme-text);
+  --oi-muted: var(--theme-muted);
+  --oi-stroke: var(--theme-border);
+  --oi-purple: var(--theme-accent);
+  background: var(--theme-panel);
+}
+
+:root[data-theme='dark'] :is(
+  .oi-person > span, .oi-section h3 small, .office-inspector .oi-icon, .oc-segment
+) {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] :is(
+  .oi-project p, .oi-activity p, .oi-project-name small, .oc-business-label,
+  .office-inspector .oc-segment button, .oc-empty
+) {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] :is(
+  .office-inspector .oi-project-name, .oi-action strong, .oi-chat strong, .oi-input-label,
+  .oi-select-head strong, .oi-check strong, .oc-fields legend, .oc-row, .oc-partner label, .oc-swap label
+) {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(
+  .office-inspector .oi-name-input, .oi-search, .office-inspector .oi-plain, .office-inspector .oi-conflict button,
+  .oc-preview, .oc-swap, .oc-row select, .oc-partner select, .oc-swap select,
+  .office-inspector .oc-action-grid button, .office-inspector .oc-looks button
+) {
+  background: var(--theme-soft);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] :is(
+  .office-inspector .oc-segment button[aria-pressed='true'],
+  .office-inspector .oc-action-grid button:hover,
+  .office-inspector .oc-action-grid button[aria-expanded='true'],
+  .office-inspector .oc-looks button[aria-pressed='true']
+) {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .oi-check:hover {
+  background: var(--theme-raised);
+}
+
+:root[data-theme='dark'] .oc-avatar {
+  background: color-mix(in srgb, var(--oc-color) 20%, var(--theme-panel));
+  border-color: color-mix(in srgb, var(--oc-color) 55%, var(--theme-border));
+}
+
+:root[data-theme='dark'] .oc-living {
+  background: color-mix(in srgb, var(--oc-color) 14%, var(--theme-panel));
+}
+
+:root[data-theme='dark'] .oc-living strong {
+  color: color-mix(in srgb, var(--oc-color) 50%, var(--theme-text));
+}
+
+:root[data-theme='dark'] .oi-activity {
+  --oi-tone: var(--theme-muted);
+  --oi-surface: var(--theme-soft);
+}
+
+:root[data-theme='dark'] :is(.oi-released, .oi-linked) {
+  --oi-tone: var(--theme-accent);
+  --oi-surface: var(--theme-accent-bg);
+}
+
+:root[data-theme='dark'] :is(.oi-alert, .oi-failed) {
+  --oi-tone: var(--theme-bad);
+  --oi-surface: var(--theme-bad-bg);
+}
+
+:root[data-theme='dark'] .oi-success {
+  --oi-tone: var(--theme-good);
+  --oi-surface: var(--theme-good-bg);
+}
+
+:root[data-theme='dark'] .oi-feedback {
+  --oi-tone: var(--theme-warn);
+  --oi-surface: var(--theme-warn-bg);
+}
+
+:root[data-theme='dark'] .oi-symbol:not(.red, .amber, .green) {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] :is(.oi-symbol.red, .oi-error) {
+  background: var(--theme-bad-bg);
+  color: var(--theme-bad);
+}
+
+:root[data-theme='dark'] :is(.oi-symbol.amber, .oi-conflict) {
+  background: var(--theme-warn-bg);
+  color: var(--theme-warn);
+}
+
+:root[data-theme='dark'] .oi-symbol.green {
+  background: var(--theme-good-bg);
+  color: var(--theme-good);
+}

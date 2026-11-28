@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { at, positions } from './office-geometry'
 import {
   cooler,
+  door,
   occupied,
   OfficeLifeScene,
   type LifeFrame,
@@ -29,6 +30,32 @@ const tones = {
   sage: '#66855c',
 }
 const chargingShelf: Point = [765, 194]
+
+function SlidingGlassDoor({ open }: { open: boolean }) {
+  return (
+    <div className="ol-entry-door" data-open={open} aria-hidden="true">
+      <div className="ol-door-opening" data-office-clip="0,0,100,0,100,100,0,100">
+        {['left', 'right'].map((side) => (
+          <div key={side} className="ol-sliding-glass" data-leaf={side}>
+            <img data-office-prop src="/office/furniture/sliding-glass-pane.svg" alt="" />
+            <img
+              className="ol-glass-handle"
+              data-office-prop
+              src="/office/furniture/sliding-glass-handle.svg"
+              alt=""
+            />
+          </div>
+        ))}
+      </div>
+      <img
+        className="ol-glass-track"
+        data-office-prop
+        src="/office/furniture/sliding-glass-track.svg"
+        alt=""
+      />
+    </div>
+  )
+}
 
 type PersonProps = {
   seat: OfficeSeat
@@ -109,7 +136,7 @@ const Person = memo(
       return (
         <button
           className="ol-away"
-          style={at([1343, 930])}
+          style={at([door[0], door[1] - 58])}
           onClick={() => onSelect(seat.id)}
           title={title}
           aria-label={title}
@@ -262,16 +289,15 @@ export function OfficeCast({
         : '')
     : '尚无人入场'
   useEffect(() => onDescription(text), [text, onDescription])
+  const crossingDoor = Array.from(frames.values()).some((f) =>
+    f.crossing || (f.action === 'restroom' && f.pose === 'walk' &&
+      Math.hypot(f.p[0] - door[0], f.p[1] - door[1]) < 62),
+  )
   return (
     <>
       <DeskEquipment />
       <ChairBacks />
-      <img
-        alt=""
-        data-office-prop
-        src="/office/furniture/open-door.png"
-        className="ol-door-leaf"
-      />
+      <SlidingGlassDoor open={crossingDoor} />
       {seats.map((s) => {
         const f = frames.get(s.id)
         return (

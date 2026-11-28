@@ -1,4 +1,8 @@
-export type OfficeLook = { id: string; label: string; gender: 'male' | 'female' }
+export type OfficeLook = {
+  id: string
+  label: string
+  gender: 'male' | 'female'
+}
 
 export const looks: OfficeLook[] = [
   { id: 'm01', label: '蓝帽黄卫衣', gender: 'male' },
@@ -11,6 +15,7 @@ export const looks: OfficeLook[] = [
   { id: 'm08', label: '蓝帽条纹衫', gender: 'male' },
   { id: 'm09', label: '发髻绿工装', gender: 'male' },
   { id: 'm10', label: '耳机红格衫', gender: 'male' },
+  { id: 'm11', label: '黑T蓝纹（我的形象）', gender: 'male' },
   { id: 'f01', label: '红贝雷海魂衫', gender: 'female' },
   { id: 'f02', label: '高马尾黄卫衣', gender: 'female' },
   { id: 'f03', label: '绿镜紫背带', gender: 'female' },
@@ -23,7 +28,11 @@ export const looks: OfficeLook[] = [
   { id: 'f10', label: '黄帽绿外套', gender: 'female' },
 ]
 
-export function lookSrc(id: string, view: 'front' | 'back'): string {
-  const look = looks.find((item) => item.id === id)
-  return '/office/people/' + (look?.id ?? looks[0].id) + '-' + view + '.png'
+export function lookSrc(
+  id: string,
+  view: 'front' | 'back' | 'portrait',
+): string {
+  const look = looks.find((item) => item.id === id) ?? looks[0]
+  const image = view === 'portrait' && look.id !== 'm11' ? 'front' : view
+  return '/office/people/' + look.id + '-' + image + '.png'
 }

@@ -1,0 +1,372 @@
+/* Overview and maintenance */
+:root[data-theme='dark'] .board-shortcuts button {
+  background: var(--theme-panel);
+}
+
+:root[data-theme='dark'] .op-body,
+:root[data-theme='dark'] .op-name,
+:root[data-theme='dark'] .op-pagination strong {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .board-shortcuts button,
+:root[data-theme='dark'] .op-tabs,
+:root[data-theme='dark'] .op-query,
+:root[data-theme='dark'] .op-select,
+:root[data-theme='dark'] .op-table th,
+:root[data-theme='dark'] .op-table td,
+:root[data-theme='dark'] .op-pagination,
+:root[data-theme='dark'] .op-pagination button {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .op-tabs,
+:root[data-theme='dark'] .op-table th {
+  background: var(--theme-soft);
+  color: var(--theme-muted);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .board-shortcuts button,
+:root[data-theme='dark'] .op-source,
+:root[data-theme='dark'] .op-tabs button,
+:root[data-theme='dark'] .op-query,
+:root[data-theme='dark'] .op-query button,
+:root[data-theme='dark'] .op-select select,
+:root[data-theme='dark'] .op-select svg,
+:root[data-theme='dark'] .op-table,
+:root[data-theme='dark'] .op-name svg,
+:root[data-theme='dark'] .op-app-link,
+:root[data-theme='dark'] .op-num,
+:root[data-theme='dark'] .op-step p,
+:root[data-theme='dark'] .op-step-chevron,
+:root[data-theme='dark'] .op-pagination,
+:root[data-theme='dark'] .op-pagination button {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .op-neutral {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .op-success {
+  background: var(--theme-good-bg);
+  color: var(--theme-good);
+}
+
+:root[data-theme='dark'] .op-error {
+  background: var(--theme-bad-bg);
+  color: var(--theme-bad);
+}
+
+:root[data-theme='dark'] .op-warning {
+  background: var(--theme-warn-bg);
+  color: var(--theme-warn);
+}
+
+:root[data-theme='dark'] .board-shortcuts button[aria-expanded='true'],
+:root[data-theme='dark'] .op-info,
+:root[data-theme='dark'] .op-step > span,
+:root[data-theme='dark'] .op-tabs button[aria-pressed='true'] {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .op-query,
+:root[data-theme='dark'] .op-select,
+:root[data-theme='dark'] .op-pagination button,
+:root[data-theme='dark'] .op-table tbody tr:hover {
+  background: var(--theme-raised);
+}
+
+:root[data-theme='dark'] .op-pagination button:not(:disabled):hover {
+  background: var(--theme-accent-bg);
+  border-color: var(--theme-accent);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .op-query input {
+  background: transparent;
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .op-query input::placeholder {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .op-link,
+:root[data-theme='dark'] .op-name:hover,
+:root[data-theme='dark'] .op-app-link:hover,
+:root[data-theme='dark'] .op-link:hover,
+:root[data-theme='dark'] .op-app-identity:hover strong {
+  color: var(--theme-accent);
+}
+
+/* Device pairing and remote logs */
+:root[data-theme='dark'] .device-access,
+:root[data-theme='dark'] .device-dialog {
+  --device-ink: var(--theme-text);
+  --device-muted: var(--theme-muted);
+  --device-accent: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .device-icon,
+:root[data-theme='dark'] .device-task-code code,
+:root[data-theme='dark'] .device-pair-commands code,
+:root[data-theme='dark'] .device-receiver-detail code,
+:root[data-theme='dark'] .device-log-command code {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .device-empty > svg,
+:root[data-theme='dark'] .device-receiver-detail,
+:root[data-theme='dark'] .device-log-details summary {
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .device-access :is(.cd-btn, .cd-icon) {
+  background: var(--theme-panel);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .device-access :is(.cd-btn, .cd-icon):hover {
+  background: var(--theme-accent-bg);
+}
+
+:root[data-theme='dark'] .device-link,
+:root[data-theme='dark'] .device-log-output,
+:root[data-theme='dark'] .device-run-row > button {
+  background: var(--theme-soft);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .device-dialog-body p,
+:root[data-theme='dark'] .device-log-meta,
+:root[data-theme='dark'] .device-fields label span,
+:root[data-theme='dark'] .device-pair-code span,
+:root[data-theme='dark'] .device-run-row small,
+:root[data-theme='dark'] .device-log-folder {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .device-log-meta > strong {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .device-fields :is(input, select),
+:root[data-theme='dark'] .device-pair-code input,
+:root[data-theme='dark'] .device-run-history > input,
+:root[data-theme='dark'] .device-log-folder input {
+  background: var(--theme-raised);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .device-log-output,
+:root[data-theme='dark'] .device-log-details,
+:root[data-theme='dark'] .device-run-row,
+:root[data-theme='dark'] .device-run-stages > div,
+:root[data-theme='dark'] .device-run-metrics > div,
+:root[data-theme='dark'] .device-run-decision {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .device-dialog .device-problem,
+:root[data-theme='dark'] .device-access .device-problem,
+:root[data-theme='dark'] .device-dialog .device-danger {
+  color: var(--theme-bad);
+  border-color: var(--theme-bad-bg);
+}
+
+:root[data-theme='dark'] .device-dialog .device-problem,
+:root[data-theme='dark'] .device-access .device-problem,
+:root[data-theme='dark'] .device-dialog .device-danger:hover {
+  background: var(--theme-bad-bg);
+}
+
+:root[data-theme='dark'] .device-paired {
+  background: var(--theme-good-bg);
+  color: var(--theme-good);
+}
+
+/* Conversation list and transfer tools */
+:root[data-theme='dark'] .ch-hub,
+:root[data-theme='dark'] .ch-modal {
+  --ch-ink: var(--theme-text);
+  --ch-accent: var(--theme-accent);
+  --ch-border: var(--theme-border);
+  background: var(--theme-panel);
+}
+
+:root[data-theme='dark'] .ch-scope,
+:root[data-theme='dark'] .ch-label,
+:root[data-theme='dark'] .ch-transfer {
+  background: var(--theme-soft);
+  color: var(--theme-muted);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .ch-hub .ch-btn,
+:root[data-theme='dark'] .ch-modal .ch-btn,
+:root[data-theme='dark'] .ch-icon,
+:root[data-theme='dark'] .ch-file-controls input::file-selector-button,
+:root[data-theme='dark'] .ch-scope select,
+:root[data-theme='dark'] .ch-modal :is(input, select),
+:root[data-theme='dark'] .ch-field input,
+:root[data-theme='dark'] .ch-preview {
+  background: var(--theme-raised);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .ch-hub .ch-btn:hover,
+:root[data-theme='dark'] .ch-modal .ch-btn:hover,
+:root[data-theme='dark'] .ch-icon:hover,
+:root[data-theme='dark'] .ch-bar nav button.ch-active,
+:root[data-theme='dark'] .ch-glyph,
+:root[data-theme='dark'] .ch-device-icon,
+:root[data-theme='dark'] .ch-status,
+:root[data-theme='dark'] .ch-ident .ch-away {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .ch-hub .ch-primary,
+:root[data-theme='dark'] .ch-modal .ch-primary {
+  background: var(--theme-accent);
+  border-color: var(--theme-accent);
+  color: var(--theme-bg);
+}
+
+:root[data-theme='dark'] .ch-hub .ch-primary:hover,
+:root[data-theme='dark'] .ch-modal .ch-primary:hover {
+  background: color-mix(in srgb, var(--theme-accent) 88%, white);
+  color: var(--theme-bg);
+}
+
+:root[data-theme='dark'] .ch-row + .ch-row,
+:root[data-theme='dark'] .ch-device-icon,
+:root[data-theme='dark'] .ch-preview ul {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .ch-bar nav button,
+:root[data-theme='dark'] .ch-scope button,
+:root[data-theme='dark'] .ch-include-archived,
+:root[data-theme='dark'] .ch-search,
+:root[data-theme='dark'] .ch-ident a svg,
+:root[data-theme='dark'] .ch-ident small,
+:root[data-theme='dark'] .ch-project,
+:root[data-theme='dark'] .ch-project small,
+:root[data-theme='dark'] .ch-ident .ch-activity,
+:root[data-theme='dark'] .ch-pages,
+:root[data-theme='dark'] .ch-blank,
+:root[data-theme='dark'] .ch-note,
+:root[data-theme='dark'] .ch-modal label,
+:root[data-theme='dark'] .ch-transfer-toggle small,
+:root[data-theme='dark'] .ch-transfer-body,
+:root[data-theme='dark'] .ch-file-controls input,
+:root[data-theme='dark'] .ch-preview details,
+:root[data-theme='dark'] .ch-preview small {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .ch-ident a,
+:root[data-theme='dark'] .ch-blank strong,
+:root[data-theme='dark'] .ch-transfer-toggle,
+:root[data-theme='dark'] .ch-transfer-toggle strong,
+:root[data-theme='dark'] .ch-remote-title {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .ch-bound,
+:root[data-theme='dark'] .ch-selected,
+:root[data-theme='dark'] .ch-text-link,
+:root[data-theme='dark'] .ch-ident a:hover {
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .ch-bar nav small,
+:root[data-theme='dark'] .ch-ident .ch-source {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .ch-ident .ch-away {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .ch-error {
+  background: var(--theme-bad-bg);
+  color: var(--theme-bad);
+}
+
+/* Home shortcuts */
+:root[data-theme='dark'] .followup-panel,
+:root[data-theme='dark'] .hr-fallback {
+  background: var(--theme-panel);
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .followup-list li + li,
+:root[data-theme='dark'] .followup-foot {
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .followup-filters button,
+:root[data-theme='dark'] .followup-meta,
+:root[data-theme='dark'] .followup-foot,
+:root[data-theme='dark'] .followup-empty,
+:root[data-theme='dark'] .followup-arrow {
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .followup-row-title strong,
+:root[data-theme='dark'] .followup-empty strong {
+  color: var(--theme-text);
+}
+
+:root[data-theme='dark'] .followup-head h2 svg,
+:root[data-theme='dark'] .followup-row:hover .followup-row-title strong,
+:root[data-theme='dark'] .followup-panel .followup-expand,
+:root[data-theme='dark'] .followup-empty button,
+:root[data-theme='dark'] .followup-pager button {
+  color: var(--theme-accent);
+}
+
+:root[data-theme='dark'] .followup-filters button[aria-pressed='true'],
+:root[data-theme='dark'] .followup-icon.feedback,
+:root[data-theme='dark'] .hr-resume .hr-primary {
+  background: var(--theme-accent-bg);
+  color: var(--theme-accent);
+  border-color: var(--theme-border);
+}
+
+:root[data-theme='dark'] .hr-resume .hr-primary:hover {
+  background: var(--theme-raised);
+}
+
+:root[data-theme='dark'] .followup-demo {
+  background: var(--theme-raised);
+  color: var(--theme-muted);
+}
+
+:root[data-theme='dark'] .followup-icon.alert,
+:root[data-theme='dark'] .followup-state.open {
+  background: var(--theme-warn-bg);
+  color: var(--theme-warn);
+}
+
+:root[data-theme='dark'] .followup-icon.critical {
+  background: var(--theme-bad-bg);
+  color: var(--theme-bad);
+}
+
+:root[data-theme='dark'] .followup-state.ack {
+  background: var(--theme-info-bg);
+  color: var(--theme-info);
+}

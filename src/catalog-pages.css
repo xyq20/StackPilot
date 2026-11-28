@@ -119,6 +119,12 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.cat-installed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 22px 12px;
+}
 .cat-filters-label,
 .cat-reset,
 .cat-mode,

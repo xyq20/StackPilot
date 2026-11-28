@@ -428,17 +428,14 @@
 .prj-inherit > svg {
   flex-shrink: 0;
 }
-.prj-linkrow,
-.prj-members {
+.prj-linkrow {
   display: flex;
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
 }
-.prj-members .cd-text {
-  background: #f0f2fa;
-  padding: 3px 6px;
-  border-radius: 5px;
+.cd-facts > .prj-owner-cards {
+  grid-template-columns: minmax(0, 1fr);
 }
 .cd-section-title h4 small {
   padding: 2px 5px;

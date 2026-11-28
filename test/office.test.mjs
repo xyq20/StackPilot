@@ -143,6 +143,7 @@ async function startService(directory) {
       ...process.env,
       PORT: '0',
       STACKPILOT_DEMO: '1',
+      STACKPILOT_TOOLBOX_SYNC: '0',
       STACKPILOT_DATA: directory,
     },
     stdio: ['ignore', 'pipe', 'pipe'],

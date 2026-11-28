@@ -158,7 +158,8 @@
   .ol-person,
   .ol-pose,
   .ol-person .ol-pose,
-  .ol-person .ol-prop {
+  .ol-person .ol-prop,
+  .ol-sliding-glass {
     transition: none !important;
     animation: none !important;
   }
@@ -192,14 +193,57 @@
   position: absolute;
   pointer-events: none;
 }
-.ol-door-leaf {
+.ol-entry-door {
   position: absolute;
-  left: 82.8363%;
-  top: 71.0173%;
-  width: 11.2657%;
-  height: 27.0633%;
+  /* The glass is cut at the same height as the foreground wall. */
+  left: calc(1175 / 1509 * 100%);
+  top: calc(953 / 1042 * 100%);
+  width: calc(215 / 1509 * 100%);
+  height: calc(61 / 1042 * 100%);
   pointer-events: none;
   z-index: 1100;
+}
+.ol-door-opening {
+  position: absolute;
+  inset: 0 1% 9%;
+  overflow: hidden;
+}
+.ol-sliding-glass {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 50%;
+  transition: transform 280ms ease-in-out;
+}
+.ol-sliding-glass[data-leaf='right'] {
+  left: 50%;
+}
+.ol-entry-door[data-open='true'] [data-leaf='left'] {
+  transform: translateX(-100%);
+}
+.ol-entry-door[data-open='true'] [data-leaf='right'] {
+  transform: translateX(100%);
+}
+.ol-sliding-glass img,
+.ol-glass-track {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ol-sliding-glass .ol-glass-handle {
+  position: absolute;
+  right: 6%;
+  top: 40%;
+  width: 6%;
+  height: 21%;
+}
+.ol-sliding-glass[data-leaf='right'] .ol-glass-handle {
+  right: auto;
+  left: 6%;
+}
+.ol-glass-track {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
 }
 .ol-person[data-pose='speak'][data-facing='east'] .ol-speech {
   left: auto;

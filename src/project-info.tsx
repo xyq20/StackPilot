@@ -1,3 +1,4 @@
+import { OwnerCards } from './owner-cards'
 import { useState } from 'react'
 import {
   ArrowUpRight,
@@ -25,6 +26,9 @@ export const sourceLabels = {
   manual: '自建项目',
   reference: '仓库参考',
   demo: '示例',
+}
+export function isExampleProject(app: App, byId: ReadonlyMap<string, App>) {
+  return (byId.get(app.project.parentId) || app).project.source === 'demo'
 }
 export const releaseOwner = (app: App) =>
   app.project.form === 'module' ? app.project.parentId : app.id
@@ -170,7 +174,7 @@ export function ProjectEditor({
             name="remoteUrl"
             maxLength={2048}
             defaultValue={app.project.remoteUrl}
-            placeholder="HTTPS 地址或 RustDesk、AnyDesk 连接链接"
+            placeholder="例如 vnc://192.168.0.38"
           />
         </label>
         <label>
@@ -224,7 +228,11 @@ function ProjectChat({ link, app }: { link: ChatLink; app: App }) {
         <MessagesSquare size={16} aria-hidden="true" />
         <div className="prj-chat-name">
           {local ? (
-            <a href={url} title={'在本机打开 ' + title} onClick={()=>rememberChatUse(link,'open')}>
+            <a
+              href={url}
+              title={'在本机打开 ' + title}
+              onClick={() => rememberChatUse(link, 'open')}
+            >
               {title}
               <ArrowUpRight size={12} />
             </a>
@@ -262,7 +270,7 @@ function ProjectChat({ link, app }: { link: ChatLink; app: App }) {
               <a
                 className="cd-text"
                 href={remoteUrl}
-                onClick={()=>rememberChatUse(link,'remote')}
+                onClick={() => rememberChatUse(link, 'remote')}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -344,21 +352,14 @@ export function ProjectInfo({
           </div>
         )}
         {p.form === 'toolbox' && (
-          <div>
+          <div className="prj-owner-cards">
             <dt>子工具</dt>
-            <dd className="prj-members">
-              {members.length
-                ? members.map((a) => (
-                    <button
-                      className="cd-text"
-                      key={a.id}
-                      onClick={() => asset(a.id)}
-                    >
-                      <FolderTree size={13} />
-                      {a.name}
-                    </button>
-                  ))
-                : '尚未关联'}
+            <dd>
+              {members.length ? (
+                <OwnerCards members={members} openTool={asset} compact />
+              ) : (
+                '尚未关联'
+              )}
             </dd>
           </div>
         )}
@@ -443,7 +444,7 @@ export function ProjectInfo({
         </h4>
         <button className="cd-text" onClick={chats}>
           <MessagesSquare size={14} />
-          在其他电脑关联
+          管理会话关联
           <ChevronRight size={13} />
         </button>
       </div>

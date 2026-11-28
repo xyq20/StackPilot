@@ -6,6 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { gzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { openStore } from './store.mjs'
+import { dailyTasks, invalidateDailyTasks } from './daily-tasks.mjs'
+import { inventoryLogWatcher } from './inventory-monitor.mjs'
+import { createDeviceManager } from './devices.mjs'
+import { serviceStatus } from './service-status.mjs'
+import { projectOperations } from './project-operations.mjs'
 import {
   officeEventFeed,
   updateSeat,
@@ -14,8 +19,10 @@ import {
   swapSeats,
 } from './office.mjs'
 import { downloadChatHelper } from './portable.mjs'
-import { setProject, syncGithub } from './projects.mjs'
-import { handleChatRequest, withChatLinks } from './chats.mjs'
+import { createToolboxReleaseSync, setProject, syncGithub, toolboxId } from './projects.mjs'
+import { installedToolboxVersion } from './toolbox-version.mjs'
+import { applyToolboxAssignments, createToolboxCatalogSync, toolboxChatProjects } from './toolbox-catalog.mjs'
+import { handleChatRequest, syncLocal, withChatLinks } from './chats.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dev = process.argv.includes('--dev')
@@ -24,10 +31,19 @@ const gzipJson = promisify(gzip)
 const directory = process.env.STACKPILOT_DATA || path.join(root, 'data')
 await mkdir(directory, { recursive: true })
 const officeEvents = officeEventFeed()
+const operationsEvents = officeEventFeed()
+function publishWorkspaceChanges() {
+  officeEvents.changed()
+  operationsEvents.changed()
+}
+const inventoryLogs = inventoryLogWatcher(() => {
+  invalidateDailyTasks()
+  operationsEvents.changed()
+})
 const store = openStore(
   path.join(directory, 'workspace.sqlite'),
   process.env.STACKPILOT_DEMO !== '0',
-  officeEvents.changed,
+  publishWorkspaceChanges,
 )
 const vite = dev
   ? await (
@@ -118,6 +134,49 @@ async function body(req, maxBytes = 32768) {
     throw fail(400, 'JSON 格式错误')
   }
 }
+const devices = createDeviceManager({ store, directory, body, onChange: publishWorkspaceChanges })
+await devices.start()
+
+if (process.env.STACKPILOT_TOOLBOX_SYNC !== '0') {
+  const checkToolbox = createToolboxCatalogSync(store)
+  let checking = false
+  async function refreshToolbox() {
+    if (checking) return
+    checking = true
+    let changed = false
+    try {
+      changed = await checkToolbox().catch((error) => {
+        console.warn('无法同步已安装的工具箱项目清单', error.message)
+        return false
+      })
+      const projects = toolboxChatProjects(store)
+      if (projects.size) {
+        const chats = syncLocal(store, fail, projects)
+        changed ||= Boolean(chats.added || chats.updated || chats.removed)
+      }
+    } catch (error) {
+      console.warn('无法同步工具箱本机会话', error.message)
+    } finally {
+      checking = false
+      if (changed) publishWorkspaceChanges()
+    }
+  }
+  await refreshToolbox()
+  setInterval(() => void refreshToolbox(), 30_000).unref()
+
+  const toolboxRelease = createToolboxReleaseSync(store.db)
+  async function refreshToolboxRelease() {
+    try {
+      if (await toolboxRelease.check()) publishWorkspaceChanges()
+    } catch (error) {
+      console.warn('无法同步工具箱正式版本', error.message)
+    } finally {
+      setTimeout(refreshToolboxRelease, toolboxRelease.nextDelay()).unref()
+    }
+  }
+  void refreshToolboxRelease()
+}
+
 const server = http.createServer(async (req, res) => {
   const json = (status, value) => {
     res.writeHead(status, {
@@ -126,7 +185,7 @@ const server = http.createServer(async (req, res) => {
     })
     res.end(JSON.stringify(value))
     if (req.method === 'POST' && status >= 200 && status < 300)
-      officeEvents.changed()
+      publishWorkspaceChanges()
   }
   try {
     if (
@@ -143,9 +202,14 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const route = url.pathname
     if (route.startsWith('/api/')) {
+      if (await devices.handleLocal(req, res, route, json)) return
       if (route === '/api/office/events') {
         if (req.method !== 'GET') throw fail(405, '请使用 GET 订阅工作台更新')
         return officeEvents.subscribe(res)
+      }
+      if (route === '/api/operations/events') {
+        if (req.method !== 'GET') throw fail(405, '请使用 GET 订阅运行看板更新')
+        return operationsEvents.subscribe(res)
       }
       if (route === '/api/chat-station/helper.py') {
         if (req.method !== 'GET') throw fail(405, '请使用 GET 下载会话助手')
@@ -158,6 +222,30 @@ const server = http.createServer(async (req, res) => {
       }
       if (route === '/api/workspace' && req.method === 'GET') {
         const snapshot = withChatLinks(store, store.snapshot())
+        applyToolboxAssignments(store, snapshot)
+        const toolbox = snapshot.apps.find((app) => app.id === toolboxId && !app.demo)
+        if (toolbox) toolbox.installedVersion = await installedToolboxVersion()
+        const deviceSnapshot = devices.snapshot()
+        snapshot.devices = deviceSnapshot.devices
+        snapshot.receiverRunning = deviceSnapshot.receiver.running
+        const deviceNames = new Map(snapshot.devices.map(({ id, name }) => [id, name]))
+        for (const run of snapshot.runs) {
+          if (run.deviceId) run.deviceName = deviceNames.get(run.deviceId) ?? '已移除设备'
+        }
+        const showServices = url.searchParams.get('services') === '1'
+        snapshot.dailyTasks = await dailyTasks(snapshot, { includeLogs: showServices })
+        if (showServices) {
+          const inventoryAppIds = new Set(snapshot.dailyTasks.filter((task) => task.logs).map((task) => task.appId))
+          inventoryLogs.update(snapshot.apps
+            .filter((app) => inventoryAppIds.has(app.id))
+            .map((app) => path.join(app.folder, '.local')))
+          snapshot.serviceStatus = await serviceStatus(
+            snapshot.apps,
+            snapshot.dailyTasks,
+            root,
+          )
+          snapshot.projectOperations = projectOperations(snapshot)
+        }
         const acceptsGzip = (req.headers['accept-encoding'] || '')
           .split(',')
           .some((value) => {

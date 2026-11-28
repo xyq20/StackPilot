@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import {
   Activity,
   ChevronRight,
-  Armchair,
   ChevronDown,
   Download,
   Eye,
@@ -21,6 +26,7 @@ import { getSeatDetails, type SeatActivity } from './office-state'
 import { exportOfficeScene } from './office-export'
 import type { CatalogDialog } from './catalog-dialogs'
 import type { Dialog } from './dialogs'
+import { useWorkspaceEvents } from './workspace-events'
 import './office-room.css'
 
 const colors: Record<SeatActivity['kind'], string> = {
@@ -44,6 +50,8 @@ const short: Record<SeatActivity['kind'], string> = {
 const attention = (k: SeatActivity['kind']) =>
   ['alert', 'failed', 'feedback'].includes(k)
 type Props = {
+  navigationButton: ReactNode
+  workspaceTools: ReactNode
   w: Workspace
   appId: string
   seatId: string
@@ -52,54 +60,6 @@ type Props = {
   legacy: (d: NonNullable<Dialog>) => void
   go: (view: View, id?: string) => void
   notify: (msg: string) => void
-}
-
-function useLiveRoom(refresh: Props['refresh']) {
-  const [connected, setConnected] = useState(false)
-  useEffect(() => {
-    if (!('EventSource' in window)) return
-    let active = true,
-      pending = false,
-      busy = false,
-      timer: ReturnType<typeof setTimeout> | undefined
-    const update = async () => {
-      if (!active || document.hidden || busy) return
-      pending = false
-      busy = true
-      try {
-        await refresh()
-      } finally {
-        busy = false
-        if (pending && active) queue()
-      }
-    }
-    function queue() {
-      pending = true
-      if (!timer && !busy && !document.hidden) {
-        timer = setTimeout(() => {
-          timer = undefined
-          void update()
-        }, 180)
-      }
-    }
-    const source = new EventSource('/api/office/events')
-    source.onmessage = () => {
-      setConnected(true)
-      queue()
-    }
-    source.onerror = () => setConnected(false)
-    const visible = () => {
-      if (!document.hidden) queue()
-    }
-    document.addEventListener('visibilitychange', visible)
-    return () => {
-      active = false
-      source.close()
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', visible)
-    }
-  }, [refresh])
-  return connected
 }
 
 function useLegacyNames(refresh: Props['refresh'], notify: Props['notify']) {
@@ -304,7 +264,7 @@ function Desk({
         }
       >
         <i data-office-dot />
-        <b data-office-text>{seat.id}</b>
+        <b data-office-text>{labels && seat.name ? seat.name : seat.id}</b>
         {detailed && (
           <span className="or-chip-state" data-office-text>
             {status.replace(' ', '')}
@@ -326,6 +286,8 @@ function Desk({
 }
 
 export function OfficeRoom({
+  navigationButton,
+  workspaceTools,
   seatId,
   w,
   appId,
@@ -341,6 +303,7 @@ export function OfficeRoom({
     () =>
       seats.find((s) => s.id === seatId)?.id ||
       matching[0]?.id ||
+      seats.find((s) => s.name && s.appIds.length && !s.example)?.id ||
       seats.find((s) => s.appIds.length)?.id ||
       'A1',
   )
@@ -360,7 +323,7 @@ export function OfficeRoom({
   const roomPanel = useRef<HTMLDivElement>(null),
     detailPanel = useRef<HTMLDivElement>(null),
     viewport = useRef<HTMLDivElement>(null)
-  const narrow = () => window.matchMedia('(max-width:970px)').matches
+  const narrow = () => window.matchMedia('(max-width:1100px)').matches
   function jump(el: HTMLElement | null) {
     if (!el) return
     el.focus({ preventScroll: true })
@@ -398,7 +361,7 @@ export function OfficeRoom({
   }
   const stage = useRef<HTMLDivElement>(null),
     zoomClose = useRef<HTMLButtonElement>(null)
-  const connected = useLiveRoom(refresh),
+  const connected = useWorkspaceEvents('/api/office/events', refresh),
     notice = useSceneChanges(w)
   useLegacyNames(refresh, notify)
   const seat = seats.find((s) => s.id === selected) || seats[0]
@@ -466,14 +429,14 @@ export function OfficeRoom({
     const id = requestAnimationFrame(() => centerSeat(selected))
     return () => cancelAnimationFrame(id)
   }, [zoom, selected])
-  function select(id: string) {
+  function select(id: string, fromPerson = false) {
     setSelected(id)
     setWatching('')
     // Keep browser Back and copied links pointing at the selected seat without adding a history entry for every tap.
     const query = new URLSearchParams(location.hash.split('?')[1])
     query.set('seat', id)
     history.replaceState(history.state, '', '#office?' + query.toString())
-    if (narrow() && !zoom) inspect()
+    if ((narrow() && !zoom) || (zoom && fromPerson)) inspect()
   }
   const download = async () => {
     if (!stage.current || saving) return
@@ -487,221 +450,230 @@ export function OfficeRoom({
       setSaving(false)
     }
   }
-  return (
-    <div className="or-layout">
-      <div
-        ref={roomPanel}
-        tabIndex={-1}
-        role={zoom ? 'dialog' : 'region'}
-        aria-modal={zoom || undefined}
-        aria-label={zoom ? '放大的工位现场' : '工位现场'}
-        className={'or-room-panel panel ' + (zoom ? 'or-enlarged' : '')}
-      >
-        <div className="or-room-title">
-          <div>
-            <Armchair size={17} />
-            <h2>工位现场</h2>
-            <small>{seats.length} 席</small>
-          </div>
-          <span className={'or-live ' + (connected ? 'online' : '')}>
-            <i />
-            {connected ? '实时联动' : '定时刷新'}
-          </span>
-        </div>
-        <div className="or-controls">
-          <div className="or-segments" role="group" aria-label="突出显示的工位">
-            {(
-              [
-                ['all', '全部', seats.length],
-                ['issues', '待处理', issues],
-                ['unbound', '未绑定', seats.length - assigned],
-              ] as const
-            ).map(([value, label, count]) => (
-              <button
-                key={value}
-                aria-pressed={scope === value}
-                onClick={() => setScope(value)}
-              >
-                {label}
-                <small>{count}</small>
-              </button>
-            ))}
-          </div>
-          <div className="or-map-actions">
-            <button
-              className="or-live-toggle"
-              aria-pressed={auto}
-              aria-label="自动生活"
-              title={auto ? '关闭自主生活动作' : '开启自主生活动作'}
-              onClick={toggleAuto}
-            >
-              <Coffee size={12} />
-              自动生活
-            </button>
-            <button
-              title={labels ? '精简标签' : '显示标签'}
-              aria-label={labels ? '精简标签' : '显示标签'}
-              onClick={() => setLabels(!labels)}
-            >
-              {labels ? <Eye size={15} /> : <EyeOff size={15} />}
-            </button>
-            <button
-              ref={zoomClose}
-              className={zoom ? 'or-exit-zoom' : undefined}
-              aria-label={zoom ? '退出放大' : '放大场景'}
-              title={zoom ? '退出放大' : '放大场景'}
-              onClick={() => setZoom(!zoom)}
-            >
-              {zoom ? (
-                <>
-                  <Minimize2 size={14} />
-                  <span>收起</span>
-                </>
-              ) : (
-                <Maximize2 size={15} />
-              )}
-            </button>
-            <button
-              aria-label="导出工作间 PNG"
-              title="导出当前场景"
-              disabled={saving}
-              onClick={download}
-            >
-              <Download size={15} />
-            </button>
-          </div>
-        </div>
-        <div className="or-scroll" ref={viewport}>
-          <div className="or-stage" ref={stage}>
-            <img
-              className="or-base"
-              data-office-background
-              src="/office/room-workstations.png"
-              alt="19 个工位的 Q 版工作间，中央走道，右下方入口"
-            />
-            {seats.map((s) => {
-              const kind = getSeatDetails(s, w).activity.kind
-              return (
-                <Desk
-                  key={s.id}
-                  seat={s}
-                  w={w}
-                  selected={selected === s.id}
-                  choose={() => select(s.id)}
-                  labels={labels}
-                  muted={
-                    (scope === 'issues' && !attention(kind)) ||
-                    (scope === 'unbound' && s.appIds.length > 0)
-                  }
-                  eventKey={notice?.seats.includes(s.id) ? notice.key : 0}
-                />
-              )
-            })}
-            <OfficeCast
-              projectNames={new Map(w.apps.map((app) => [app.id, app.name]))}
-              seats={seats}
-              auto={auto}
-              selected={selected}
-              onSelect={select}
-              labels={labels}
-              muted={
-                new Set(
-                  seats
-                    .filter((s) =>
-                      scope === 'unbound'
-                        ? s.appIds.length > 0
-                        : scope === 'issues' &&
-                          !attention(getSeatDetails(s, w).activity.kind),
-                    )
-                    .map((s) => s.id),
-                )
-              }
-              onDescription={setCurrentLife}
-              onWater={() => {
-                if (seat && occupied(seat))
-                  void act('drink').catch((e) => notify(e.message))
-              }}
-            />
-          </div>
-        </div>
-        {zoom && <span className="or-pan-note">左右滑动查看其他工位</span>}
-        <div className="or-legend">
-          {(
-            ['alert', 'feedback', 'released', 'success', 'linked'] as const
-          ).map((k) => (
-            <span key={k}>
-              <i style={{ background: colors[k] }} />
-              {
-                {
-                  alert: '告警 / 失败',
-                  feedback: '待跟进',
-                  released: '新版本',
-                  success: '任务成功',
-                  linked: '已关联',
-                }[k]
-              }
-            </span>
-          ))}
-        </div>
-        <div className="or-line">
-          <Activity size={14} />
-          <span role="status">
-            {watching === selected && currentLife
-              ? selected + ' · ' + currentLife
-              : notice
-                ? notice.text
-                : assigned +
-                  ' 个工位已绑定项目' +
-                  (seats.some((s) => s.example) ? ' · 含示例绑定' : '')}
-          </span>
-          <label>
-            <select
-              aria-label="定位工位"
-              value={selected}
-              onChange={(e) => select(e.target.value)}
-            >
-              {seats.map((s) => (
-                <option value={s.id} key={s.id}>
-                  {s.id}
-                  {s.name ? ' · ' + s.name : ' 工位'}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={12} />
-          </label>
+  const toolbar = (
+    <header className="or-toolbar">
+      {!zoom && navigationButton}
+      <h1>动态工作间</h1>
+      <div className="or-segments" role="group" aria-label="突出显示的工位">
+        {(
+          [
+            ['all', '全部', seats.length],
+            ['issues', '待处理', issues],
+            ['unbound', '未绑定', seats.length - assigned],
+          ] as const
+        ).map(([value, label, count]) => (
           <button
-            className="or-inspect-link"
-            onClick={inspect}
-            aria-label={'查看 ' + selected + ' 工位档案'}
+            key={value}
+            aria-pressed={scope === value}
+            onClick={() => setScope(value)}
           >
-            查看档案
-            <ChevronRight size={13} />
+            {label}
+            <small>{count}</small>
           </button>
-        </div>
+        ))}
       </div>
-      {seat && (
-        <div
-          className="or-detail-panel"
-          role="region"
-          aria-label={'当前工位 ' + seat.id}
-          ref={detailPanel}
-          tabIndex={-1}
+      <div className="or-map-actions">
+        <button
+          className="or-live-toggle"
+          aria-pressed={auto}
+          aria-label="自动生活"
+          title={auto ? '关闭自主生活动作' : '开启自主生活动作'}
+          onClick={toggleAuto}
         >
-          <OfficeInspector
-            key={seat.id}
-            onBackToScene={() => jump(roomPanel.current)}
-            lifeText={currentLife}
-            onAction={act}
-            seat={seat}
-            w={w}
-            refresh={refresh}
-            open={open}
-            legacy={legacy}
-            go={go}
-            notify={notify}
-          />
+          <Coffee size={12} />
+          <span>自动生活</span>
+        </button>
+        <button
+          title={labels ? '精简标签' : '显示标签'}
+          aria-label={labels ? '精简标签' : '显示标签'}
+          onClick={() => setLabels(!labels)}
+        >
+          {labels ? <Eye size={15} /> : <EyeOff size={15} />}
+        </button>
+        <button
+          ref={zoomClose}
+          className={zoom ? 'or-exit-zoom' : undefined}
+          aria-label={zoom ? '退出放大' : '放大场景'}
+          title={zoom ? '退出放大' : '放大场景'}
+          onClick={() => setZoom(!zoom)}
+        >
+          {zoom ? (
+            <>
+              <Minimize2 size={14} />
+              <span>收起</span>
+            </>
+          ) : (
+            <Maximize2 size={15} />
+          )}
+        </button>
+        <button
+          aria-label="导出工作间 PNG"
+          title="导出当前场景"
+          disabled={saving}
+          onClick={download}
+        >
+          <Download size={15} />
+        </button>
+      </div>
+
+      {!zoom && workspaceTools}
+    </header>
+  )
+  return (
+    <>
+      {!zoom && toolbar}
+      <div className="or-layout">
+        <div
+          ref={roomPanel}
+          tabIndex={-1}
+          role={zoom ? 'dialog' : 'region'}
+          aria-modal={zoom || undefined}
+          aria-label={zoom ? '放大的工位现场' : '工位现场'}
+          className={'or-room-panel panel ' + (zoom ? 'or-enlarged' : '')}
+        >
+          {zoom && toolbar}
+          <div className="or-scroll" ref={viewport}>
+            <div className="or-stage" ref={stage}>
+              <img
+                className="or-base"
+                data-office-background
+                src="/office/room-north-workstations.png"
+                alt="19 个工位的 Q 版工作间，左墙有百叶窗，右侧六个工位靠北墙，右下方是双扇横向推拉玻璃门"
+              />
+              {seats.map((s) => {
+                const kind = getSeatDetails(s, w).activity.kind
+                return (
+                  <Desk
+                    key={s.id}
+                    seat={s}
+                    w={w}
+                    selected={selected === s.id}
+                    choose={() => select(s.id)}
+                    labels={labels}
+                    muted={
+                      (scope === 'issues' && !attention(kind)) ||
+                      (scope === 'unbound' && s.appIds.length > 0)
+                    }
+                    eventKey={notice?.seats.includes(s.id) ? notice.key : 0}
+                  />
+                )
+              })}
+              <OfficeCast
+                projectNames={new Map(w.apps.map((app) => [app.id, app.name]))}
+                seats={seats}
+                auto={auto}
+                selected={selected}
+                onSelect={(id) => select(id, true)}
+                labels={labels}
+                muted={
+                  new Set(
+                    seats
+                      .filter((s) =>
+                        scope === 'unbound'
+                          ? s.appIds.length > 0
+                          : scope === 'issues' &&
+                            !attention(getSeatDetails(s, w).activity.kind),
+                      )
+                      .map((s) => s.id),
+                  )
+                }
+                onDescription={setCurrentLife}
+                onWater={() => {
+                  if (seat && occupied(seat))
+                    void act('drink').catch((e) => notify(e.message))
+                }}
+              />
+            </div>
+          </div>
+          {zoom && <span className="or-pan-note">左右滑动查看其他工位</span>}
+          <footer className="or-footer">
+            <div className="or-legend">
+              {(
+                ['alert', 'feedback', 'released', 'success', 'linked'] as const
+              ).map((k) => (
+                <span key={k}>
+                  <i style={{ background: colors[k] }} />
+                  {
+                    {
+                      alert: '告警 / 失败',
+                      feedback: '待跟进',
+                      released: '新版本',
+                      success: '任务成功',
+                      linked: '已关联',
+                    }[k]
+                  }
+                </span>
+              ))}
+            </div>
+            <div className="or-line">
+              <Activity size={14} />
+              <span role="status">
+                {watching === selected && currentLife
+                  ? selected + ' · ' + currentLife
+                  : notice
+                    ? notice.text
+                    : assigned +
+                      ' 个工位已绑定项目' +
+                      (seats.some((s) => s.example) ? ' · 含示例绑定' : '')}
+              </span>
+              <span
+                title={connected ? '实时联动' : '定时刷新'}
+                aria-label={connected ? '实时联动' : '定时刷新'}
+                role="img"
+                className={'or-live ' + (connected ? 'online' : '')}
+              >
+                <i />
+              </span>
+              <label>
+                <select
+                  aria-label="定位工位"
+                  value={selected}
+                  onChange={(e) => select(e.target.value)}
+                >
+                  {seats.map((s) => (
+                    <option value={s.id} key={s.id}>
+                      {s.id}
+                      {s.name ? ' · ' + s.name : ' 工位'}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={12} />
+              </label>
+              <button
+                className="or-inspect-link"
+                onClick={inspect}
+                aria-label={'查看 ' + selected + ' 工位档案'}
+              >
+                查看档案
+                <ChevronRight size={13} />
+              </button>
+            </div>
+          </footer>
         </div>
-      )}
-    </div>
+        {seat && (
+          <div
+            className="or-detail-panel"
+            role="region"
+            aria-label={'当前工位 ' + seat.id}
+            ref={detailPanel}
+            tabIndex={-1}
+          >
+            <OfficeInspector
+              key={seat.id}
+              onBackToScene={() => jump(roomPanel.current)}
+              lifeText={currentLife}
+              onAction={act}
+              seat={seat}
+              w={w}
+              refresh={refresh}
+              open={open}
+              legacy={legacy}
+              go={go}
+              notify={notify}
+            />
+          </div>
+        )}
+      </div>
+    </>
   )
 }

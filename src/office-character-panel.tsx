@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Check,
   ClipboardList,
+  ChevronDown,
   Coffee,
   MessageSquare,
   PersonStanding,
@@ -88,7 +89,7 @@ export function CharacterFields({
       <legend>人物设定</legend>
       <div className="oc-preview">
         <span className="oc-avatar">
-          <img src={lookSrc(person.look, 'front')} alt="当前人物造型" />
+          <img src={lookSrc(person.look, 'portrait')} alt="当前人物造型" />
         </span>
         <span className="oc-preview-name">
           <strong>{selected?.label || person.look}</strong>
@@ -240,7 +241,7 @@ export function CharacterCard({
       <div className="oc-head">
         <span className="oc-avatar">
           <img
-            src={lookSrc(person.look, 'front')}
+            src={lookSrc(person.look, 'portrait')}
             alt={seat.name ? seat.name + ' 的形象' : '工位人物形象'}
           />
         </span>
@@ -255,70 +256,73 @@ export function CharacterCard({
           </small>
         </div>
       </div>
-      <div className="oc-living">
-        <strong>
-          <Sparkles size={12} />
-          人物动态
-        </strong>
-        <span>{lifeText || '等待场景更新'}</span>
-      </div>
-      <div className="oc-action-grid" role="group" aria-label="人物动作">
-        {activityOptions.map(([kind, title, Icon]) => (
-          <button
-            key={kind}
-            disabled={working}
-            aria-expanded={kind === 'chat' ? choosing : undefined}
-            onClick={() => {
-              if (kind === 'chat') {
-                choose(!choosing)
-                setError('')
-              } else void perform(kind)
-            }}
-          >
-            <Icon size={13} />
-            {title}
-          </button>
-        ))}
-      </div>
-      {choosing && (
-        <div className="oc-partner">
-          {partners.length ? (
-            <>
-              <label>
-                聊天对象
-                <select
-                  value={buddy?.id || ''}
-                  onChange={(e) => setPartner(e.target.value)}
-                  disabled={working}
-                >
-                  <option value="">选择另一工位的人物</option>
-                  {partners.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.id} · {p.name || '工位人物'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                className="oi-primary"
-                disabled={!buddy || working}
-                onClick={() => {
-                  if (buddy) void perform('chat', buddy.id)
-                }}
-              >
-                开始聊天
-              </button>
-            </>
-          ) : (
-            <p>其他工位有了人物，就可以邀请聊天。</p>
-          )}
+      <details className="oc-actions-disclosure">
+        <summary className="oc-living">
+          <strong>
+            <Sparkles size={12} />
+            人物动态
+          </strong>
+          <span>{lifeText || '等待场景更新'}</span>
+          <ChevronDown size={13} />
+        </summary>
+        <div className="oc-action-grid" role="group" aria-label="人物动作">
+          {activityOptions.map(([kind, title, Icon]) => (
+            <button
+              key={kind}
+              disabled={working}
+              aria-expanded={kind === 'chat' ? choosing : undefined}
+              onClick={() => {
+                if (kind === 'chat') {
+                  choose(!choosing)
+                  setError('')
+                } else void perform(kind)
+              }}
+            >
+              <Icon size={13} />
+              {title}
+            </button>
+          ))}
         </div>
-      )}
-      {error && (
-        <p className="oi-error" role="alert">
-          {error}
-        </p>
-      )}
+        {choosing && (
+          <div className="oc-partner">
+            {partners.length ? (
+              <>
+                <label>
+                  聊天对象
+                  <select
+                    value={buddy?.id || ''}
+                    onChange={(e) => setPartner(e.target.value)}
+                    disabled={working}
+                  >
+                    <option value="">选择另一工位的人物</option>
+                    {partners.map((p) => (
+                      <option value={p.id} key={p.id}>
+                        {p.id} · {p.name || '工位人物'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="oi-primary"
+                  disabled={!buddy || working}
+                  onClick={() => {
+                    if (buddy) void perform('chat', buddy.id)
+                  }}
+                >
+                  开始聊天
+                </button>
+              </>
+            ) : (
+              <p>其他工位有了人物，就可以邀请聊天。</p>
+            )}
+          </div>
+        )}
+        {error && (
+          <p className="oi-error" role="alert">
+            {error}
+          </p>
+        )}
+      </details>
     </section>
   )
 }

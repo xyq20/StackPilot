@@ -45,6 +45,7 @@ test('旧工作间升级保留席位和关联，为 19 席生成并持久保存�
     { gender: 'male', look: 'f08' },
     { gender: 'female', look: 'm08' },
     { look: 'm00' },
+    { look: 'm12' },
     { look: 'f11' },
     { habit: 'invalid' },
     { accent: 'invalid' },
@@ -123,7 +124,7 @@ test('动作使用服务端同钟；配对聊天互指、可打断；清空或�
     name: '已登记',
     revision: 0,
     appIds: ['STOCK-WATCH', 'SHEET-CLEAN'],
-    character: { habit: 'focused' },
+    character: { habit: 'focused', look: 'm11' },
   })
   const target = get('D3')
   cue('A1', 'chat', 'B5')

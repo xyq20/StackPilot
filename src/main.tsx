@@ -16,10 +16,12 @@ import {
   Armchair,
   Menu,
   Monitor,
+  Moon,
   PanelLeft,
   PlugZap,
   Plus,
   Search,
+  Sun,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -28,13 +30,18 @@ import { Empty, Trend } from './visuals'
 import { ManagementHome, KeyTasks } from './management-home'
 import { CatalogDialogs, type CatalogDialog } from './catalog-dialogs'
 import { OfficeRoom } from './office-room'
+import { useWorkspaceEvents } from './workspace-events'
 import { ChatHub } from './chat-hub'
 import { rememberChatUse, threadUrl } from './chat-links'
 import { CatalogPages } from './catalog-pages'
 import { Dialogs, type Dialog } from './dialogs'
 import { Operations } from './operations'
+import { DeviceAccess } from './device-access'
 import './style.css'
 import './management.css'
+import './theme.css'
+import './theme-workflow.css'
+import './theme-catalog-office.css'
 
 const workNav: [View, LucideIcon][] = [
   ['overview', LayoutDashboard],
@@ -60,11 +67,11 @@ const descriptions: Record<View, string> = {
   chats: '按项目查找开发对话，记录会话所在的电脑与远控入口。',
   releases: '查看 GitHub 正式发布、安装包入口和本地版本记录。',
   feedback: '汇总同事遇到的问题，按工具和版本跟进处理。',
-  monitor: '按执行结果跟踪定时程序，查看今日产出与上次成功时间。',
-  apps: '按所属工具箱、运行电脑或使用团队查找项目。',
+  monitor: '查看今天的任务计划、实际执行结果和异常原因。',
+  apps: '查看每个工具的用途、使用人和开发会话。',
   runs: '查看近 15 天的任务执行结果、耗时与运行详情。',
   alerts: '跟进程序异常、心跳中断和失败任务。',
-  connect: '为需要集中监控的本机任务配置心跳与结果上报。',
+  connect: '配对局域网电脑，关联项目和上报任务。',
 }
 function locationState() {
   const [view, query] = location.hash.slice(1).split('?')
@@ -201,6 +208,30 @@ function QuickSearch({
       controller.abort()
     }
   }, [q])
+  const projects = new Map(w.apps.map((app) => [app.id, app]))
+  const tokens = q.trim().normalize('NFC').toLocaleLowerCase().split(/\s+/)
+  const linkedResults = w.chatLinks
+    .filter((link) => {
+      const project = projects.get(link.appId)
+      const fields = [
+        link.title,
+        link.threadId,
+        link.machine,
+        link.cwd,
+        project?.name,
+        project?.owner,
+      ]
+        .join(' ')
+        .normalize('NFC')
+        .toLocaleLowerCase()
+      return tokens.every((token) => fields.includes(token))
+    })
+    .slice(0, 5)
+  const shownLocalIds = new Set(
+    linkedResults
+      .filter((link) => link.location === 'local')
+      .map((link) => link.threadId),
+  )
   const matches = w.apps.filter((a) =>
     [
       a.name,
@@ -234,37 +265,36 @@ function QuickSearch({
         icon: Boxes,
         action: () => open({ type: 'asset', id: a.id }),
       })),
-    ...w.chatLinks
-      .filter((l) =>
-        [l.title, l.machine, l.cwd, w.apps.find((a) => a.id === l.appId)?.name]
-          .join(' ')
-          .toLowerCase()
-          .includes(q.trim().toLowerCase()),
-      )
-      .slice(0, 5)
-      .map((l) => ({
-        key: 'linked-' + l.id,
-        label: l.title,
-        sub: l.location === 'remote' ? l.machine : '本机关联',
-        icon: MessagesSquare,
-        action: () => {
-          if (l.location === 'remote') go('chats', l.appId)
-          else {
-            rememberChatUse(l, 'open')
-            window.location.href = threadUrl(l.threadId)
-          }
-        },
-      })),
-    ...threads.map((t) => ({
-      key: 'chat-' + t.threadId,
-      label: t.title,
-      sub: '本机会话',
+    ...linkedResults.map((l) => ({
+      key: 'linked-' + l.id,
+      label: l.title,
+      sub: [
+        projects.get(l.appId)?.name,
+        l.location === 'remote' ? l.machine : '本机',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       icon: MessagesSquare,
       action: () => {
-        rememberChatUse({ threadId: t.threadId }, 'open')
-        window.location.href = threadUrl(t.threadId)
+        if (l.location === 'remote') go('chats', l.appId)
+        else {
+          rememberChatUse(l, 'open')
+          window.location.href = threadUrl(l.threadId)
+        }
       },
     })),
+    ...threads
+      .filter((t) => !shownLocalIds.has(t.threadId))
+      .map((t) => ({
+        key: 'chat-' + t.threadId,
+        label: t.title,
+        sub: '本机会话',
+        icon: MessagesSquare,
+        action: () => {
+          rememberChatUse({ threadId: t.threadId }, 'open')
+          window.location.href = threadUrl(t.threadId)
+        },
+      })),
     ...views.map(([v, icon]) => ({
       key: v,
       label: viewName[v],
@@ -363,12 +393,30 @@ function WorkspaceApp() {
     [catalog, setCatalog] = useState<CatalogDialog | null>(null),
     [quick, setQuick] = useState(false),
     [mobile, setMobile] = useState(false),
+    [localConnect, setLocalConnect] = useState(Boolean(loc.id)),
+    [pairing, setPairing] = useState(false),
     [message, setMessage] = useState('')
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const themeAction = dark ? '切换到浅色模式' : '切换到深色模式'
+  function toggleTheme() {
+    const next = !dark
+    document.documentElement.dataset.theme = next ? 'dark' : 'light'
+    setDark(next)
+    try {
+      localStorage.setItem('stackpilot-theme', next ? 'dark' : 'light')
+    } catch {
+      // The current page can still switch themes when storage is disabled.
+    }
+  }
   const requestSeq = useRef(0)
   const refresh = useCallback(async () => {
     const n = ++requestSeq.current
     try {
-      const data = await api<Workspace>('workspace')
+      const { view } = locationState()
+      const showStatus = view === 'overview' || view === 'monitor'
+      const data = await api<Workspace>(
+        showStatus ? 'workspace?services=1' : 'workspace',
+      )
       if (n === requestSeq.current) {
         setW(data)
         setError('')
@@ -380,13 +428,17 @@ function WorkspaceApp() {
   const notify = useCallback((m: string) => {
     setMessage(m)
   }, [])
+  const operationsLive = useWorkspaceEvents(
+    loc.view === 'overview' || loc.view === 'monitor' ? '/api/operations/events' : undefined,
+    refresh,
+  )
   useEffect(() => {
     void refresh()
     const t = setInterval(() => {
       if (!document.hidden) void refresh()
     }, 30000)
     return () => clearInterval(t)
-  }, [refresh])
+  }, [refresh, loc.view])
   useEffect(() => {
     if (!message) return
     const t = setTimeout(() => setMessage(''), 3500)
@@ -394,7 +446,10 @@ function WorkspaceApp() {
   }, [message])
   useEffect(() => {
     const f = () => {
-      setLoc(locationState())
+      const next = locationState()
+      setLoc(next)
+      setLocalConnect(Boolean(next.id))
+      setPairing(false)
       setMobile(false)
       setQuick(false)
       setDialog(null)
@@ -408,13 +463,13 @@ function WorkspaceApp() {
     const f = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        if (!dialog && !catalog) setQuick((p) => !p)
+        if (!dialog && !catalog && !pairing) setQuick((p) => !p)
       }
       if (e.key === 'Escape') setMobile(false)
     }
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
-  }, [dialog, catalog])
+  }, [dialog, catalog, pairing])
   function go(view: View, id = '') {
     const next = '#' + view + (id ? '?app=' + encodeURIComponent(id) : '')
     setDialog(null)
@@ -440,6 +495,46 @@ function WorkspaceApp() {
         )}
       </div>
     )
+  const navigationButton = (
+    <button
+      className="mobile-menu"
+      aria-label="打开导航"
+      onClick={() => setMobile(true)}
+    >
+      <Menu size={20} />
+    </button>
+  )
+  const workspaceTools = (
+    <div className="top-actions">
+      <button
+        className="global-search"
+        aria-label="快速搜索"
+        onClick={() => setQuick(true)}
+      >
+        <Search size={15} />
+        <span>快速搜索</span>
+        <kbd>⌘ K</kbd>
+      </button>
+      <span className="top-sep" />
+      <button
+        className="bell-btn"
+        aria-label="查看未解决反馈"
+        onClick={() => go('feedback')}
+      >
+        <Bell size={18} />
+        {w.feedback.some((a) => a.state === 'open') && <i />}
+      </button>
+      <button
+        type="button"
+        className="theme-toggle"
+        aria-label={themeAction}
+        title={themeAction}
+        onClick={toggleTheme}
+      >
+        {dark ? <Sun size={18} /> : <Moon size={18} />}
+      </button>
+    </div>
+  )
   return (
     <>
       <Sidebar
@@ -450,90 +545,92 @@ function WorkspaceApp() {
         online={!error}
         close={() => setMobile(false)}
       />
-      <div className="main-shell">
-        <header className="topbar">
-          <div className="breadcrumbs">
-            <button
-              className="mobile-menu"
-              aria-label="打开导航"
-              onClick={() => setMobile(true)}
-            >
-              <Menu size={20} />
-            </button>
-            <PanelLeft className="bread-panel" size={16} />
-            <span>工作空间</span>
-            <ChevronRight size={12} />
-            <b>{viewName[view]}</b>
-          </div>
-          <div className="top-actions">
-            <button className="global-search" onClick={() => setQuick(true)}>
-              <Search size={15} />
-              <span>快速搜索</span>
-              <kbd>⌘ K</kbd>
-            </button>
-            <span className="top-sep" />
-            <button
-              className="bell-btn"
-              aria-label="查看未解决反馈"
-              onClick={() => go('feedback')}
-            >
-              <Bell size={18} />
-              {w.feedback.some((a) => a.state === 'open') && <i />}
-            </button>
-          </div>
-        </header>
+      <div
+        className={view === 'office' ? 'main-shell office-shell' : 'main-shell'}
+      >
+        {view !== 'office' && (
+          <header className="topbar">
+            <div className="breadcrumbs">
+              {navigationButton}
+              <PanelLeft className="bread-panel" size={16} />
+              <span>工作空间</span>
+              <ChevronRight size={12} />
+              <b>{viewName[view]}</b>
+            </div>
+            {workspaceTools}
+          </header>
+        )}
         <main>
-          <div className="page-head">
-            <div>
-              <div className="title-line">
-                <h1>{viewName[view]}</h1>
-                {w.apps.some((a) => a.demo === 1) && (
-                  <span className="demo-badge">
-                    <i />
-                    含示例项目
-                  </span>
+          {view !== 'office' && (
+            <div className="page-head">
+              <div>
+                <div className="title-line">
+                  <h1>
+                    {view === 'overview' ? '程序运行看板' : viewName[view]}
+                  </h1>
+                  {view !== 'apps' && w.apps.some((a) => a.demo === 1) && (
+                    <span className="demo-badge">
+                      <i />
+                      含示例项目
+                    </span>
+                  )}
+                </div>
+                {descriptions[view] && (
+                  <p>
+                    {view === 'connect' && localConnect
+                      ? '为本机程序配置心跳和任务结果上报。'
+                      : descriptions[view]}
+                  </p>
                 )}
               </div>
-              {descriptions[view] && <p>{descriptions[view]}</p>}
-            </div>
-            <div className="page-actions">
-              <span className="date-label">
-                <CalendarDays size={14} />
-                {new Date(w.now).toLocaleDateString('zh-CN', {
-                  month: 'long',
-                  day: 'numeric',
-                  weekday: 'short',
-                })}
-              </span>
-              {(
-                [
-                  'overview',
-                  'apps',
-                  'connect',
-                  'releases',
-                  'feedback',
-                ] as View[]
-              ).includes(view) && (
-                <button
-                  className="primary"
-                  onClick={() =>
-                    view === 'releases'
-                      ? setCatalog({ type: 'release-new', id: '' })
+              <div className="page-actions">
+                <span className="date-label">
+                  <CalendarDays size={14} />
+                  {new Date(w.now).toLocaleDateString('zh-CN', {
+                    month: 'long',
+                    day: 'numeric',
+                    weekday: 'short',
+                  })}
+                </span>
+                {(
+                  [
+                    'overview',
+                    'apps',
+                    'connect',
+                    'releases',
+                    'feedback',
+                  ] as View[]
+                ).includes(view) && (
+                  <button
+                    className={
+                      view === 'connect' && !localConnect
+                        ? 'subtle device-register'
+                        : 'primary'
+                    }
+                    onClick={() =>
+                      view === 'releases'
+                        ? setCatalog({ type: 'release-new', id: '' })
+                        : view === 'feedback'
+                          ? setCatalog({ type: 'feedback-new', id: '' })
+                          : setDialog({ type: 'register' })
+                    }
+                  >
+                    <Plus size={16} />
+                    {view === 'releases'
+                      ? '登记本地版本'
                       : view === 'feedback'
-                        ? setCatalog({ type: 'feedback-new', id: '' })
-                        : setDialog({ type: 'register' })
-                  }
-                >
-                  <Plus size={16} />
-                  {view === 'releases'
-                    ? '登记本地版本'
-                    : view === 'feedback'
-                      ? '记录反馈'
-                      : '登记项目'}
-                </button>
-              )}
+                        ? '记录反馈'
+                        : '登记项目'}
+                  </button>
+                )}
+                {view === 'connect' && !localConnect && (
+                  <button className="primary" onClick={() => setPairing(true)}>
+                    <Plus size={16} /> 添加设备
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
           {error && (
             <div className="connection-error">
               连接中断，当前显示最近获取的数据。
@@ -543,12 +640,16 @@ function WorkspaceApp() {
           {view === 'overview' ? (
             <ManagementHome
               w={w}
+              live={operationsLive}
               open={setCatalog}
               go={go}
               legacy={setDialog}
+              notify={notify}
             />
           ) : view === 'office' ? (
             <OfficeRoom
+              navigationButton={navigationButton}
+              workspaceTools={workspaceTools}
               key={loc.id + '-' + loc.seatId}
               seatId={loc.seatId}
               appId={loc.id}
@@ -566,12 +667,56 @@ function WorkspaceApp() {
               key={view}
               go={go}
               view={view}
+              toolboxId={view === 'apps' ? loc.id : undefined}
               w={w}
               open={setCatalog}
               register={() => setDialog({ type: 'register' })}
             />
           ) : view === 'monitor' ? (
-            <KeyTasks w={w} open={setCatalog} go={go} legacy={setDialog} />
+            <KeyTasks w={w} live={operationsLive} open={setCatalog} go={go} legacy={setDialog} notify={notify} />
+          ) : view === 'connect' ? (
+            <>
+              <div
+                className="device-tabs op-tabs"
+                role="group"
+                aria-label="接入方式"
+              >
+                <button
+                  type="button"
+                  aria-pressed={!localConnect}
+                  onClick={() => setLocalConnect(false)}
+                >
+                  局域网设备
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={localConnect}
+                  onClick={() => setLocalConnect(true)}
+                >
+                  本机程序
+                </button>
+              </div>
+              {localConnect ? (
+                <Operations
+                  key={view}
+                  view={view}
+                  w={w}
+                  appId={loc.id}
+                  setAppId={(id) => go(view, id)}
+                  open={setDialog}
+                  go={go}
+                />
+              ) : (
+                <DeviceAccess
+                  apps={w.apps}
+                  pairing={pairing}
+                  openPairing={() => setPairing(true)}
+                  closePairing={() => setPairing(false)}
+                  notify={notify}
+                  onChange={refresh}
+                />
+              )}
+            </>
           ) : (
             <>
               {view === 'runs' && !loc.id && (

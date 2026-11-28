@@ -35,6 +35,9 @@ export function openStore(file, demo = true, onPulseChange = () => {}) {
       id TEXT PRIMARY KEY, appId TEXT NOT NULL REFERENCES apps(id), title TEXT NOT NULL, status TEXT NOT NULL,
       time INTEGER NOT NULL, duration INTEGER NOT NULL, message TEXT NOT NULL, eventId TEXT NOT NULL, UNIQUE(appId,eventId));
     CREATE INDEX IF NOT EXISTS run_time ON runs(time);
+    CREATE TABLE IF NOT EXISTS device_run_details (
+      runId TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+      deviceId TEXT NOT NULL, taskKey TEXT NOT NULL, receivedAt INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS alerts (
       id TEXT PRIMARY KEY, appId TEXT NOT NULL REFERENCES apps(id), title TEXT NOT NULL, detail TEXT NOT NULL,
       level TEXT NOT NULL, state TEXT NOT NULL, time INTEGER NOT NULL, cause TEXT NOT NULL);
@@ -325,10 +328,14 @@ export function openStore(file, demo = true, onPulseChange = () => {}) {
     }
     const cutoff = now - 15 * day
     const runs = all(
-      `SELECT runs.* FROM runs JOIN apps ON apps.id=runs.appId
-      WHERE runs.time>=? AND apps.demo=0 UNION ALL
-      SELECT runs.* FROM runs JOIN apps ON apps.id=runs.appId
-      WHERE runs.time>=? AND apps.demo=1`,
+      `WITH recent_runs AS (
+        SELECT runs.* FROM runs JOIN apps ON apps.id=runs.appId
+        WHERE runs.time>=? AND apps.demo=0 UNION ALL
+        SELECT runs.* FROM runs JOIN apps ON apps.id=runs.appId
+        WHERE runs.time>=? AND apps.demo=1
+      )
+      SELECT recent_runs.*, details.deviceId, details.taskKey, details.receivedAt
+      FROM recent_runs LEFT JOIN device_run_details details ON details.runId=recent_runs.id`,
       cutoff,
       cutoff - shift,
     )
@@ -424,31 +431,44 @@ export function openStore(file, demo = true, onPulseChange = () => {}) {
     })
   const record = (id, data) =>
     transaction(() => {
+      const eventId = data.deviceId
+        ? 'device:' + hash(JSON.stringify([data.deviceId, data.taskKey, data.eventId]))
+        : data.eventId
       const existing = one(
         'SELECT id FROM runs WHERE appId=? AND eventId=?',
         id,
-        data.eventId,
+        eventId,
       )
       if (existing) return { id: existing.id, duplicate: true }
       const runId = randomUUID()
+      const receivedAt = Date.now()
       exec(
         'INSERT INTO runs VALUES(?,?,?,?,?,?,?,?)',
         runId,
         id,
         data.title,
         data.status,
-        Date.now(),
+        data.deviceId ? Math.min(receivedAt, data.finishedAt) : receivedAt,
         data.duration,
         data.message,
-        data.eventId,
+        eventId,
       )
+      if (data.deviceId) {
+        exec(
+          'INSERT INTO device_run_details(runId,deviceId,taskKey,receivedAt) VALUES(?,?,?,?)',
+          runId,
+          data.deviceId,
+          data.taskKey,
+          receivedAt,
+        )
+      }
       if (data.status === 'failed')
         addAlert(
           id,
           data.title + '失败',
           data.message || '程序上报了任务执行失败。',
           'error',
-          Date.now(),
+          receivedAt,
           'run:' + runId,
         )
       return { id: runId, duplicate: false }

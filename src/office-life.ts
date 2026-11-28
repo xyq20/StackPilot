@@ -18,7 +18,8 @@ export const cooler: Point = [774, 289]
 export const waterService: Point = [cooler[0] - 38, cooler[1] + 32]
 const waterEntry: Point = [690, 347]
 const waterExit: Point = [778, 385]
-const door: Point = [1348, 995]
+export const door: Point = [1282, 997]
+const doorApproach: Point = [door[0], 738]
 // Approach the south-facing dispenser from its southwest. Leave to the southeast.
 // Waiting bays follow the upper cross aisle
 // and the central spine, outside the desk banks, chairs and entrance door.
@@ -99,7 +100,7 @@ for (const [id, p] of Object.entries(positions)) {
   aisles[group].push(exit)
 }
 aisles[0].push([837, 312])
-aisles[1].push([837, 738], [1348, 738], [1363, 738])
+aisles[1].push([837, 738], doorApproach, [1363, 738])
 for (const point of chatSpots.flat()) {
   const exit: Point = [point[0], 738]
   aisles[1].push(exit)
@@ -125,7 +126,7 @@ aisles[3].push([1363, 738])
 aisles.forEach((points, i) =>
   lane(points.sort((a, b) => a[i < 2 ? 0 : 1] - b[i < 2 ? 0 : 1])),
 )
-connect([1348, 738], door)
+connect(doorApproach, door)
 const paths = new Map<string, Point[]>()
 function pathBetween(a: Point, b: Point): Point[] {
   const cacheKey = key(a) + '/' + key(b),
@@ -654,7 +655,7 @@ function drinkPlan(p: MotionPlan, slot: number, freeAt: number) {
 }
 function restroomPlan(p: MotionPlan) {
   p.move(door, 'moving', '去洗手间')
-  p.hold(640, 'door', '推门离开', 90, 0, '', 'out')
+  p.hold(640, 'door', '拉开玻璃门离开', 90, 0, '', 'out')
   p.hold(4550, 'away', '门外 · 洗手间', 90)
   p.hold(600, 'door', '回到工作间', -90, 0, '', 'in')
   p.home()

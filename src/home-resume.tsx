@@ -85,6 +85,7 @@ export function HomeResume({ w, go }: Props) {
     .sort(
       (a, b) =>
         (b.use?.at || 0) - (a.use?.at || 0) ||
+        (b.link.lastActivity || 0) - (a.link.lastActivity || 0) ||
         a.detail.localeCompare(b.detail, 'zh-CN') ||
         a.thread.title.localeCompare(b.thread.title, 'zh-CN'),
     )
